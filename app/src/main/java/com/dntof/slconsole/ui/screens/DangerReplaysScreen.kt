@@ -8,11 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,11 +69,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -114,7 +110,6 @@ import com.microsoft.clarity.modifiers.clarityMask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 private val REPLAY_ZONES = listOf(
@@ -566,10 +561,6 @@ private fun ReplayPlayerView(
     val activePlayers = remember(timeline, currentMs) {
         timeline.stateAt(currentMs)
     }
-    val filteredRooms = remember(mapData, zoneFilter) {
-        val all = mapData?.rooms.orEmpty()
-        if (zoneFilter == "All") all else all.filter { it.zone.equals(zoneFilter, ignoreCase = true) }
-    }
     val filteredPlayers = remember(activePlayers, zoneFilter) {
         if (zoneFilter == "All") activePlayers
         else activePlayers.filter { it.zoneCode.equals(zoneFilter, ignoreCase = true) }
@@ -667,7 +658,7 @@ private fun ReplayPlayerView(
             // 2D Canvas map + players card
             item {
                 ReplayCanvasCard(
-                    rooms = filteredRooms,
+                    rooms = mapData?.rooms.orEmpty(),
                     players = filteredPlayers,
                     zoneFilter = zoneFilter,
                     selectedPlayerId = selectedPlayerId,
@@ -879,50 +870,52 @@ private fun ReplayCanvasCard(
     selectedPlayerId: Int?,
     onZoneChange: (String) -> Unit,
 ) {
-    val darkTheme = isSystemInDarkTheme()
-    val panelBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-    val labelTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val roomLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val selectedRingColor = MaterialTheme.colorScheme.onSurface
-
-    val zoneFillColors = mapOf(
-        "LightContainment" to if (darkTheme) Color(0xFF1E3A5F) else Color(0xFFBFDBFE),
-        "HeavyContainment" to if (darkTheme) Color(0xFF3B2446) else Color(0xFFE9D5FF),
-        "Entrance" to if (darkTheme) Color(0xFF1F4037) else Color(0xFFA7F3D0),
-        "Surface" to if (darkTheme) Color(0xFF374151) else Color(0xFFE5E7EB),
-    )
-    val zoneStrokeColors = mapOf(
-        "LightContainment" to Color(0xFF60A5FA),
-        "HeavyContainment" to Color(0xFFC084FC),
-        "Entrance" to Color(0xFF34D399),
-        "Surface" to Color(0xFF9CA3AF),
-    )
-
-    var zoom by remember(zoneFilter) { mutableFloatStateOf(1f) }
-    var panX by remember(zoneFilter) { mutableFloatStateOf(0f) }
-    var panY by remember(zoneFilter) { mutableFloatStateOf(0f) }
-
-    val bounds = remember(rooms, players.isEmpty(), zoneFilter) {
-        // 初始视图贴合房间包围盒:只留半个房间格子的边距,设施铺满卡片宽度
-        ReplayEngine.computeBounds(rooms, players, paddingMeters = 8.0)
+    val palette = rememberFacilityZonePalette()
+    val trayLabel = stringResource(R.string.danger_replays_off_grid_surface)
+    val model = remember(rooms) { ReplayMapLayout.toModel(rooms) }
+    val visibleRooms = remember(model, zoneFilter) {
+        when (zoneFilter) {
+            "All" -> model.rooms
+            "Surface" -> emptyList()
+            else -> model.rooms.filter { it.zone.equals(zoneFilter, ignoreCase = true) }
+        }
     }
-    val useGridFallback = remember(rooms) {
-        rooms.isNotEmpty() && rooms.all { it.x == 0.0 && it.z == 0.0 }
+    val placed = remember(model, players) {
+        players.map { player ->
+            player to ReplayMapLayout.placePlayer(
+                zoneCode = player.zoneCode,
+                x = player.x,
+                z = player.z,
+                gx = player.gx,
+                gz = player.gz,
+                yaw = player.yaw,
+                model = model,
+            )
+        }
     }
-    // 画布宽高比跟着地图范围走,地图铺满卡片宽度,不再被固定高度压成窄条
+    val onMap = placed.mapNotNull { (player, mark) -> mark?.let { player to it } }
+    val offMap = placed.filter { it.second == null }.map { it.first }
+    val tray = remember(visibleRooms, offMap) { ReplayMapLayout.trayPositions(visibleRooms, offMap.size) }
+    val bounds = remember(visibleRooms, tray) {
+        ReplayMapLayout.framedBounds(visibleRooms, tray) ?: doubleArrayOf(-40.0, 40.0, -30.0, 30.0)
+    }
     val mapAspect = remember(bounds) {
-        val sx = (bounds.maxX - bounds.minX).coerceAtLeast(10.0)
-        val sz = (bounds.maxZ - bounds.minZ).coerceAtLeast(10.0)
-        (sx / sz).toFloat().coerceIn(0.85f, 1.8f)
+        val sx = (bounds[1] - bounds[0]).coerceAtLeast(10.0)
+        val sz = (bounds[3] - bounds[2]).coerceAtLeast(10.0)
+        (sx / sz).toFloat().coerceIn(0.75f, 1.7f)
     }
-    val roomLabels = remember(rooms) { rooms.map { ReplayMapLabels.displayName(it.name, it.shape) } }
+    var canvasSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val projection = remember(canvasSize, bounds) {
+        facilityProjection(canvasSize.width, canvasSize.height, bounds[0], bounds[1], bounds[2], bounds[3])
+    }
+    var userScale by remember(zoneFilter) { mutableFloatStateOf(1f) }
+    var userPan by remember(zoneFilter) { mutableStateOf(Offset.Zero) }
 
     SectionCard(
         title = stringResource(R.string.danger_replays_map_canvas_title),
-        subtitle = stringResource(R.string.danger_replays_map_canvas_subtitle, rooms.size, players.size),
+        subtitle = stringResource(R.string.danger_replays_map_canvas_subtitle, visibleRooms.size, players.size),
         actions = {
-            IconButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) {
+            IconButton(onClick = { userScale = 1f; userPan = Offset.Zero }) {
                 Icon(Icons.Outlined.CenterFocusWeak, stringResource(R.string.danger_replays_reset_view))
             }
         },
@@ -940,208 +933,194 @@ private fun ReplayCanvasCard(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.map_scroll_page_one_finger_drag),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(mapAspect)
                 .clip(RoundedCornerShape(12.dp))
-                .background(panelBg)
-                .clipToBounds()
-                .pointerInput(zoneFilter) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        do {
-                            val event = awaitPointerEvent()
-                            val zoomChange = event.calculateZoom()
-                            val panChange = event.calculatePan()
-                            if (zoomChange != 1f || panChange != Offset.Zero) {
-                                zoom = (zoom * zoomChange).coerceIn(0.6f, 6f)
-                                panX += panChange.x
-                                panY += panChange.y
-                                event.changes.forEach { if (it.positionChanged()) it.consume() }
-                            }
-                        } while (event.changes.any { it.pressed })
-                    }
-                },
+                .clipToBounds(),
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val spanX = (bounds.maxX - bounds.minX).coerceAtLeast(10.0)
-                val spanZ = (bounds.maxZ - bounds.minZ).coerceAtLeast(10.0)
-                val baseScale = min(size.width / spanX, size.height / spanZ).toFloat()
-                val scale = baseScale * zoom
-                val worldCenterX = (bounds.minX + bounds.maxX) / 2.0
-                val worldCenterZ = (bounds.minZ + bounds.maxZ) / 2.0
-                val canvasCenterX = size.width / 2f + panX
-                val canvasCenterY = size.height / 2f + panY
-
-                fun toCanvas(wx: Double, wz: Double): Offset {
-                    val cx = canvasCenterX + ((wx - worldCenterX) * scale).toFloat()
-                    val cy = canvasCenterY - ((wz - worldCenterZ) * scale).toFloat()
-                    return Offset(cx, cy)
-                }
-
-                // Subtle background grid
-                val gridStepMeters = 15.0
-                val firstX = kotlin.math.floor(bounds.minX / gridStepMeters) * gridStepMeters
-                var gxLine = firstX
-                while (gxLine <= bounds.maxX) {
-                    val pTop = toCanvas(gxLine, bounds.maxZ)
-                    val pBot = toCanvas(gxLine, bounds.minZ)
-                    drawLine(gridColor, Offset(pTop.x, 0f), Offset(pBot.x, size.height), strokeWidth = 1f)
-                    gxLine += gridStepMeters
-                }
-                val firstZ = kotlin.math.floor(bounds.minZ / gridStepMeters) * gridStepMeters
-                var gzLine = firstZ
-                while (gzLine <= bounds.maxZ) {
-                    val pLeft = toCanvas(bounds.minX, gzLine)
-                    val pRight = toCanvas(bounds.maxX, gzLine)
-                    drawLine(gridColor, Offset(0f, pLeft.y), Offset(size.width, pRight.y), strokeWidth = 1f)
-                    gzLine += gridStepMeters
-                }
-
-                // Draw rooms on grid
-                // 房间格子是 13.5 m 见方,屏幕边长随缩放等比变化(不再封顶),标签字号跟着格子走
-                val roomSizePx = (13.5f * scale).coerceAtLeast(2f)
-                val halfRoom = roomSizePx / 2f
-                val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                val roomPaint = Paint().apply {
-                    isAntiAlias = true
-                    color = roomLabelColor
-                    textAlign = Paint.Align.CENTER
-                }
-                val labelMeasurer = ReplayMapLabels.Measurer { text, fontPx ->
-                    roomPaint.textSize = fontPx
-                    roomPaint.measureText(text)
-                }
-
-                rooms.forEach { room ->
-                    val rx = if (useGridFallback && room.gx != null) room.gx * 15.0 else room.x
-                    val rz = if (useGridFallback && room.gz != null) room.gz * 15.0 else room.z
-                    val center = toCanvas(rx, rz)
-                    val fill = zoneFillColors[room.zone] ?: Color(0xFF475569)
-                    val stroke = zoneStrokeColors[room.zone] ?: Color(0xFF94A3B8)
-                    drawRoundRect(
-                        color = fill.copy(alpha = 0.72f),
-                        topLeft = Offset(center.x - halfRoom, center.y - halfRoom),
-                        size = Size(roomSizePx, roomSizePx),
-                        cornerRadius = corner,
-                    )
-                    drawRoundRect(
-                        color = stroke.copy(alpha = 0.65f),
-                        topLeft = Offset(center.x - halfRoom, center.y - halfRoom),
-                        size = Size(roomSizePx, roomSizePx),
-                        cornerRadius = corner,
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
-
-                // 房间名(第二遍,压在所有格子之上):字号是格子边长的固定比例,随格子一起缩放;
-                // 放不进格子就不画,画的时候再按格子裁剪。同一位置叠放的房间只画第一个标签,避免重影。
-                // 玩家在这之后绘制,名字永远在房间文字之上。
-                val labelCenters = ArrayList<Offset>()
-                rooms.forEachIndexed { roomIndex, room ->
-                    val rx = if (useGridFallback && room.gx != null) room.gx * 15.0 else room.x
-                    val rz = if (useGridFallback && room.gz != null) room.gz * 15.0 else room.z
-                    val center = toCanvas(rx, rz)
-                    val layout = ReplayMapLabels.fit(roomLabels.getOrElse(roomIndex) { "" }, roomSizePx, labelMeasurer)
-                    if (layout == null) return@forEachIndexed
-                    if (labelCenters.any { kotlin.math.abs(it.x - center.x) < halfRoom && kotlin.math.abs(it.y - center.y) < halfRoom }) {
-                        return@forEachIndexed
-                    }
-                    labelCenters += center
-                    val nc = drawContext.canvas.nativeCanvas
-                    nc.save()
-                    nc.clipRect(center.x - halfRoom, center.y - halfRoom, center.x + halfRoom, center.y + halfRoom)
-                    roomPaint.textSize = layout.fontPx
-                    val blockH = layout.lineHeightPx * layout.lines.size
-                    val fm = roomPaint.fontMetrics
-                    var baseline = center.y - blockH / 2f + (layout.lineHeightPx - (fm.descent - fm.ascent)) / 2f - fm.ascent
-                    layout.lines.forEach { line ->
-                        nc.drawText(line, center.x, baseline, roomPaint)
-                        baseline += layout.lineHeightPx
-                    }
-                    nc.restore()
-                }
-                // Draw players with yaw arrows & Surface/off-grid indication
-                val namePaint = Paint().apply {
-                    isAntiAlias = true
-                    color = labelTextColor
-                    textSize = 10.dp.toPx()
-                    textAlign = Paint.Align.LEFT
-                }
-                // 玩家名带一圈面板底色描边,压在房间格子上也读得清
-                val nameHaloPaint = Paint(namePaint).apply {
-                    color = panelBg.toArgb()
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3.dp.toPx()
-                    strokeJoin = Paint.Join.ROUND
-                }
-                val dotRadius = 5.5.dp.toPx()
-
-                players.forEach { p ->
-                    val pt = toCanvas(p.x, p.z)
-                    val baseColor = replayTeamColor(p.teamCode)
-                    val drawColor = if (p.alive) baseColor else baseColor.copy(alpha = 0.4f)
-                    val isSelected = selectedPlayerId == p.playerId
-
-                    // Yaw direction arrow (Unity yaw: 0° = +Z, 90° = +X)
-                    val rad = Math.toRadians(p.yaw.toDouble())
-                    val dx = sin(rad).toFloat()
-                    val dy = -cos(rad).toFloat()
-                    val arrowLen = dotRadius * 2.2f
-                    drawLine(
-                        color = drawColor,
-                        start = pt,
-                        end = Offset(pt.x + dx * arrowLen, pt.y + dy * arrowLen),
-                        strokeWidth = 2.dp.toPx(),
-                    )
-
-                    if (p.npc) {
-                        // Diamond marker for NPCs
-                        val r = dotRadius * 1.15f
-                        val path = Path().apply {
-                            moveTo(pt.x, pt.y - r)
-                            lineTo(pt.x + r, pt.y)
-                            lineTo(pt.x, pt.y + r)
-                            lineTo(pt.x - r, pt.y)
-                            close()
-                        }
-                        drawPath(path, color = drawColor)
-                    } else {
-                        drawCircle(color = drawColor, radius = dotRadius, center = pt)
-                    }
-
-                    // Surface / off-grid ring when gx/gz are null
-                    if (!p.hasRoomGrid) {
-                        drawCircle(
-                            color = Color(0xFFF59E0B),
-                            radius = dotRadius + 2.5.dp.toPx(),
-                            center = pt,
-                            style = Stroke(width = 1.2.dp.toPx()),
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { canvasSize = it }
+                    .pointerInput(zoneFilter, projection, canvasSize) {
+                        val camera = projection ?: return@pointerInput
+                        detectMapCamera(
+                            onTap = {},
+                            onTransform = { panAdd, zoomAdd ->
+                                val (baseScale, ox, oy) = camera
+                                val next = clampMapCamera(
+                                    scale = userScale * zoomAdd,
+                                    pan = userPan + panAdd,
+                                    minX = bounds[0],
+                                    maxX = bounds[1],
+                                    minZ = bounds[2],
+                                    maxZ = bounds[3],
+                                    baseScale = baseScale,
+                                    ox = ox,
+                                    oy = oy,
+                                    viewW = size.width.toFloat(),
+                                    viewH = size.height.toFloat(),
+                                )
+                                userScale = next.first
+                                userPan = next.second
+                            },
                         )
-                    }
-
-                    if (isSelected) {
-                        drawCircle(
-                            color = selectedRingColor,
-                            radius = dotRadius + 4.5.dp.toPx(),
-                            center = pt,
-                            style = Stroke(width = 2.dp.toPx()),
-                        )
-                    }
-
-                    val nameX = pt.x + dotRadius + 4.dp.toPx()
-                    val nameY = pt.y + 3.dp.toPx()
-                    val nick = p.nickname.take(14)
-                    drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, nameHaloPaint)
-                    drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, namePaint)
+                    },
+            ) {
+                drawFacilityMap(
+                    rooms = visibleRooms,
+                    projection = projection,
+                    userScale = userScale,
+                    userPan = userPan,
+                    zoneStyles = palette.styles,
+                    fallbackZoneStyle = palette.fallback,
+                    panelBg = palette.panelBg,
+                    panelStroke = palette.panelStroke,
+                    onPanel = palette.onPanel,
+                    selected = null,
+                    density = this,
+                    labelStyle = FacilityLabelStyle.ProportionalWrap,
+                ) { px, py, _ ->
+                    drawReplayPlayerMarks(
+                        onMap = onMap,
+                        offMap = offMap,
+                        tray = tray,
+                        selectedPlayerId = selectedPlayerId,
+                        panelBg = palette.panelBg,
+                        onPanel = palette.onPanel,
+                        trayLabel = trayLabel,
+                        px = px,
+                        py = py,
+                    )
                 }
             }
         }
     }
 }
+
+private fun DrawScope.drawReplayPlayerMarks(
+    onMap: List<Pair<ReplayEngine.PlayerState, ReplayMapLayout.PlayerMark>>,
+    offMap: List<ReplayEngine.PlayerState>,
+    tray: List<Pair<Double, Double>>,
+    selectedPlayerId: Int?,
+    panelBg: Color,
+    onPanel: Color,
+    trayLabel: String,
+    px: (Double) -> Float,
+    py: (Double) -> Float,
+) {
+    if (offMap.isNotEmpty() && tray.isNotEmpty()) {
+        val xs = tray.map { px(it.first) }
+        val ys = tray.map { py(it.second) }
+        val padX = 16.dp.toPx()
+        val padTop = 22.dp.toPx()
+        val padBot = 14.dp.toPx()
+        val left = xs.min() - padX
+        val top = ys.min() - padTop
+        val width = (xs.max() - xs.min() + padX * 2).coerceAtLeast(1f)
+        val height = (ys.max() - ys.min() + padTop + padBot).coerceAtLeast(1f)
+        drawRoundRect(
+            color = panelBg.copy(alpha = 0.94f),
+            topLeft = Offset(left, top),
+            size = Size(width, height),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+        )
+        drawRoundRect(
+            color = Color(0xFFF59E0B).copy(alpha = 0.75f),
+            topLeft = Offset(left, top),
+            size = Size(width, height),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+            style = Stroke(1.dp.toPx()),
+        )
+        val caption = Paint().apply {
+            isAntiAlias = true
+            color = onPanel.toArgb()
+            textSize = 9.dp.toPx()
+            textAlign = Paint.Align.LEFT
+        }
+        drawContext.canvas.nativeCanvas.drawText(trayLabel, left + 8.dp.toPx(), top + 12.dp.toPx(), caption)
+    }
+
+    fun drawOne(player: ReplayEngine.PlayerState, x: Double, z: Double, yaw: Int, offGrid: Boolean) {
+        val pt = Offset(px(x), py(z))
+        val baseColor = replayTeamColor(player.teamCode)
+        val drawColor = if (player.alive) baseColor else baseColor.copy(alpha = 0.4f)
+        val dotRadius = 5.5.dp.toPx()
+        val rad = Math.toRadians(yaw.toDouble())
+        val dx = sin(rad).toFloat()
+        val dy = cos(rad).toFloat()
+        val arrowLen = dotRadius * 2.2f
+        drawLine(
+            color = drawColor,
+            start = pt,
+            end = Offset(pt.x + dx * arrowLen, pt.y + dy * arrowLen),
+            strokeWidth = 2.dp.toPx(),
+        )
+        if (player.npc) {
+            val r = dotRadius * 1.15f
+            val path = Path().apply {
+                moveTo(pt.x, pt.y - r)
+                lineTo(pt.x + r, pt.y)
+                lineTo(pt.x, pt.y + r)
+                lineTo(pt.x - r, pt.y)
+                close()
+            }
+            drawPath(path, color = drawColor)
+        } else {
+            drawCircle(color = Color.Black.copy(alpha = 0.85f), radius = dotRadius + 1.2.dp.toPx(), center = pt)
+            drawCircle(color = drawColor, radius = dotRadius, center = pt)
+        }
+        if (offGrid) {
+            drawCircle(
+                color = Color(0xFFF59E0B),
+                radius = dotRadius + 2.5.dp.toPx(),
+                center = pt,
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+        }
+        if (selectedPlayerId == player.playerId) {
+            drawCircle(
+                color = onPanel,
+                radius = dotRadius + 4.5.dp.toPx(),
+                center = pt,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+        val namePaint = Paint().apply {
+            isAntiAlias = true
+            color = onPanel.toArgb()
+            textSize = 10.dp.toPx()
+            textAlign = Paint.Align.LEFT
+        }
+        val nameHaloPaint = Paint(namePaint).apply {
+            color = panelBg.toArgb()
+            style = Paint.Style.STROKE
+            strokeWidth = 3.dp.toPx()
+            strokeJoin = Paint.Join.ROUND
+        }
+        val nameX = pt.x + dotRadius + 4.dp.toPx()
+        val nameY = pt.y + 3.dp.toPx()
+        val nick = player.nickname.take(14)
+        drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, nameHaloPaint)
+        drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, namePaint)
+    }
+
+    onMap.forEach { (player, mark) -> drawOne(player, mark.x, mark.z, mark.yaw, offGrid = false) }
+    offMap.forEachIndexed { index, player ->
+        val spot = tray.getOrNull(index) ?: return@forEachIndexed
+        drawOne(player, spot.first, spot.second, ReplayEngine.normalizeYaw(player.yaw), offGrid = true)
+    }
+}
+
 
 @Composable
 private fun ReplayNoticeBanner(

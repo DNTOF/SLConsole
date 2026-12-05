@@ -5,16 +5,9 @@ package com.dntof.slconsole.ui.screens
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroidSize
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,13 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.microsoft.clarity.modifiers.clarityMask
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -90,10 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 import androidx.compose.ui.res.stringResource
 import com.dntof.slconsole.R
 import com.dntof.slconsole.util.appString
@@ -198,39 +183,9 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
     var zoneFilter by rememberSaveable { mutableStateOf("All") }
     var selected by remember { mutableStateOf<MapRoomUi?>(null) }
     val density = LocalDensity.current
-    // 地图配色跟随应用主题:三区域对应 secondary / primary / tertiary
-    data class ZoneStyle(val fill: Color, val label: Color, val stroke: Color)
-    val darkTheme = isSystemInDarkTheme()
-    val zoneColors: Map<String, ZoneStyle> = mapOf(
-        "LightContainment" to ZoneStyle(
-            fill = if (darkTheme) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondaryContainer,
-            label = if (darkTheme) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
-            stroke = if (darkTheme) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.35f),
-        ),
-        "HeavyContainment" to ZoneStyle(
-            fill = if (darkTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-            label = if (darkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-            stroke = if (darkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.35f),
-        ),
-        "Entrance" to ZoneStyle(
-            fill = if (darkTheme) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.tertiaryContainer,
-            label = if (darkTheme) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer,
-            stroke = if (darkTheme) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.35f),
-        ),
-        "Surface" to ZoneStyle(
-            fill = MaterialTheme.colorScheme.onSurfaceVariant,
-            label = MaterialTheme.colorScheme.surface,
-            stroke = MaterialTheme.colorScheme.surface,
-        ),
-    )
-    val fallbackZoneStyle = ZoneStyle(
-        fill = MaterialTheme.colorScheme.onSurfaceVariant,
-        label = MaterialTheme.colorScheme.surface,
-        stroke = MaterialTheme.colorScheme.surface,
-    )
-    val panelBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val panelStroke = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    val onPanel = MaterialTheme.colorScheme.onBackground
+    // 地图配色跟随应用主题:三区域对应 secondary / primary / tertiary。回放地图用同一套。
+    val palette = rememberFacilityZonePalette()
+    val zoneColors = palette.styles
 
     if (layout == null) {
         Text(stringResource(R.string.map_layout_generation_failed), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -240,13 +195,7 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
     val filteredRooms = remember(layout, zoneFilter) {
         if (zoneFilter == "All") layout.rooms else layout.rooms.filter { it.zone == zoneFilter }
     }
-    val bounds = remember(filteredRooms) {
-        if (filteredRooms.isEmpty()) null
-        else arrayOf(
-            filteredRooms.minOf { it.rx - it.w / 2 }, filteredRooms.maxOf { it.rx + it.w / 2 },
-            filteredRooms.minOf { it.rz - it.d / 2 }, filteredRooms.maxOf { it.rz + it.d / 2 },
-        )
-    }
+    val bounds = remember(filteredRooms) { facilityContentBounds(filteredRooms) }
 
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FlowRow(
@@ -269,18 +218,7 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
             val (minX, maxX, minZ, maxZ) = bounds
             var canvasSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             val projection = remember(canvasSize, minX, maxX, minZ, maxZ) {
-                if (canvasSize.width == 0 || canvasSize.height == 0) null
-                else {
-                    val pad = 16f
-                    val bw = max(1.0, maxX - minX).toFloat()
-                    val bh = max(1.0, maxZ - minZ).toFloat()
-                    val scale = min((canvasSize.width - 2 * pad) / bw, (canvasSize.height - 2 * pad) / bh)
-                    Triple(
-                        scale,
-                        (canvasSize.width - bw * scale) / 2 - (minX * scale).toFloat(),
-                        (canvasSize.height - bh * scale) / 2 - (minZ * scale).toFloat(),
-                    )
-                }
+                facilityProjection(canvasSize.width, canvasSize.height, minX, maxX, minZ, maxZ)
             }
             var userScale by remember { mutableFloatStateOf(1f) }
             var userPan by remember { mutableStateOf(Offset.Zero) }
@@ -343,203 +281,46 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
                         )
                     },
             ) {
-                val (baseScale, ox, oy) = projection ?: return@Canvas
-                // 地图面板底:圆角面板承载地图,与主题融为一体
-                drawRoundRect(
-                    color = panelBg,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, size.height),
-                    cornerRadius = CornerRadius(28f),
-                )
-                drawRoundRect(
-                    color = panelStroke,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, size.height),
-                    cornerRadius = CornerRadius(28f),
-                    style = Stroke(1.5f),
-                )
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                fun px(x: Double) = cx + ((ox + (x * baseScale).toFloat()) - cx) * userScale + userPan.x
-                fun py(z: Double) = cy + ((oy + (z * baseScale).toFloat()) - cy) * userScale + userPan.y
-                val viewScale = baseScale * userScale
-
-                val cell = max(15f * viewScale, 12f)
-                val armW = max(0.44f * cell, 4f)
-                val armLen = cell / 2f + 0.6f
-                val bodyW = max(0.88f * cell, 10f)
-                val bodyH = max(0.62f * cell, 8f)
-                val selectedRaw = selected?.rawName
-
-                fun drawRoomShape(room: MapRoomUi, sx: Float, sy: Float) {
-                    val style = zoneColors[room.zone] ?: fallbackZoneStyle
-                    val isSelected = room.rawName == selectedRaw && room.zone == selected?.zone
-                    val fill = style.fill
-                    val stroke = if (isSelected) onPanel else style.stroke
-                    val strokeWidth = (if (isSelected) 2.5f else 1.2f) * density.density
-
-                    fun strokePath(path: Path) {
-                        drawPath(path, fill)
-                        drawPath(path, stroke, style = Stroke(strokeWidth))
+                drawFacilityMap(
+                    rooms = filteredRooms,
+                    projection = projection,
+                    userScale = userScale,
+                    userPan = userPan,
+                    zoneStyles = zoneColors,
+                    fallbackZoneStyle = palette.fallback,
+                    panelBg = palette.panelBg,
+                    panelStroke = palette.panelStroke,
+                    onPanel = palette.onPanel,
+                    selected = selected,
+                    density = density,
+                    labelStyle = FacilityLabelStyle.SingleLineCull,
+                ) { px, py, _ ->
+                    // 玩家定位(与房间同镜像规则:LCZ 加平移,其余取负)
+                    val zoneFiltered = zoneFilter != "All"
+                    players.forEach { player ->
+                        val px0 = player.x ?: return@forEach
+                        val pz0 = player.z ?: return@forEach
+                        val py0 = player.y ?: 0.0
+                        if (py0 > 200) return@forEach
+                        val room = closestRoomTo(px0, py0, pz0, filteredRooms)
+                        if (zoneFiltered && room == null) return@forEach
+                        val (rx0, rz0) = if (room?.zone == "LightContainment") {
+                            (px0 + layout.lightShiftDx) to (pz0 + layout.lightShiftDz)
+                        } else {
+                            -px0 to -pz0
+                        }
+                        val sx = px(rx0)
+                        val sy = py(rz0)
+                        drawCircle(Color.Black, radius = 8f, center = Offset(sx, sy))
+                        drawCircle(teamColor(player.team), radius = 6.5f, center = Offset(sx, sy))
+                        val namePaint = Paint().apply {
+                            isAntiAlias = true
+                            textAlign = Paint.Align.LEFT
+                            textSize = 12f
+                            color = palette.onPanel.toArgb()
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(player.nickname, sx + 9f, sy + 4f, namePaint)
                     }
-
-                    when (room.glyph) {
-                        "corridor", "pass" -> {
-                            drawRoundRect(
-                                fill, Offset(sx - armW / 2, sy - armW / 2),
-                                Size(armW, armW), CornerRadius(2f),
-                            )
-                            drawRoundRect(
-                                stroke, Offset(sx - armW / 2, sy - armW / 2),
-                                Size(armW, armW), CornerRadius(2f), style = Stroke(strokeWidth),
-                            )
-                        }
-                        "circle" -> {
-                            drawCircle(fill, radius = 0.42f * cell, center = Offset(sx, sy))
-                            drawCircle(stroke, radius = 0.42f * cell, center = Offset(sx, sy), style = Stroke(strokeWidth))
-                        }
-                        "gate" -> {
-                            drawRoundRect(
-                                fill, Offset(sx - bodyW / 2, sy - bodyH / 2),
-                                Size(bodyW, bodyH), CornerRadius(0.04f * cell),
-                            )
-                            drawRoundRect(
-                                stroke, Offset(sx - bodyW / 2, sy - bodyH / 2),
-                                Size(bodyW, bodyH), CornerRadius(0.04f * cell), style = Stroke(strokeWidth),
-                            )
-                        }
-                        "octagon", "hex", "shield", "dead" -> {
-                            val x0 = sx - bodyW / 2
-                            val x1 = sx + bodyW / 2
-                            val y0 = sy - bodyH / 2
-                            val y1 = sy + bodyH / 2
-                            val path = Path()
-                            when (room.glyph) {
-                                "octagon" -> {
-                                    val k = min(0.16f * cell, min(bodyW, bodyH) / 3f)
-                                    path.moveTo(x0 + k, y0); path.lineTo(x1 - k, y0)
-                                    path.lineTo(x1, y0 + k); path.lineTo(x1, y1 - k)
-                                    path.lineTo(x1 - k, y1); path.lineTo(x0 + k, y1)
-                                    path.lineTo(x0, y1 - k); path.lineTo(x0, y0 + k)
-                                }
-                                "hex" -> {
-                                    val k = bodyW * 0.2f
-                                    path.moveTo(x0 + k, y0); path.lineTo(x1 - k, y0)
-                                    path.lineTo(x1, sy); path.lineTo(x1 - k, y1)
-                                    path.lineTo(x0 + k, y1); path.lineTo(x0, sy)
-                                }
-                                "shield" -> {
-                                    val k = bodyH * 0.34f
-                                    path.moveTo(x0, y0 + k); path.lineTo(x0 + k, y0)
-                                    path.lineTo(x1 - k, y0); path.lineTo(x1, y0 + k)
-                                    path.lineTo(x1, y1); path.lineTo(x0, y1)
-                                }
-                                else -> {
-                                    val k = bodyW * 0.16f
-                                    path.moveTo(x0 + k, y0); path.lineTo(x1 - k, y0)
-                                    path.lineTo(x1, y1); path.lineTo(x0, y1)
-                                }
-                            }
-                            path.close()
-                            strokePath(path)
-                        }
-                        else -> {
-                            drawRoundRect(
-                                fill, Offset(sx - bodyW / 2, sy - bodyH / 2),
-                                Size(bodyW, bodyH), CornerRadius(0.11f * cell),
-                            )
-                            drawRoundRect(
-                                stroke, Offset(sx - bodyW / 2, sy - bodyH / 2),
-                                Size(bodyW, bodyH), CornerRadius(0.11f * cell), style = Stroke(strokeWidth),
-                            )
-                        }
-                    }
-                }
-
-                // 连接臂 + 房间体
-                filteredRooms.forEach { room ->
-                    val sx = px(room.rx)
-                    val sy = py(room.rz)
-                    room.conn.forEach { (dx, dz) ->
-                        when {
-                            dx != 0 -> drawRect(
-                                (zoneColors[room.zone] ?: fallbackZoneStyle).fill,
-                                Offset(if (dx > 0) sx else sx - armLen, sy - armW / 2),
-                                Size(armLen, armW),
-                            )
-                            dz != 0 -> drawRect(
-                                (zoneColors[room.zone] ?: fallbackZoneStyle).fill,
-                                Offset(sx - armW / 2, if (dz > 0) sy else sy - armLen),
-                                Size(armW, armLen),
-                            )
-                        }
-                    }
-                    drawRoomShape(room, sx, sy)
-                }
-
-                // 房间标签:统一字号;按 特定房间→走廊、大→小 排序并做碰撞剔除,
-                // "全部"视角下相邻名字不再互相压盖;放大后房间散开,标签会逐渐全部显现
-                val labelSize = with(density) { 9.dp.toPx() }
-                val textPaint = Paint().apply {
-                    isAntiAlias = true
-                    textAlign = Paint.Align.CENTER
-                    textSize = labelSize
-                }
-                val drawnLabels = mutableListOf<Rect>()
-                filteredRooms
-                    .sortedWith(
-                        compareBy(
-                            { it.isCorridor },      // 特定房间优先于走廊
-                            { -(it.w * it.d) },     // 大房间优先于小房间
-                        )
-                    )
-                    .forEach { room ->
-                        val roomPxW = (room.w * viewScale).toFloat()
-                        val isSel = room.rawName == selected?.rawName && room.zone == selected?.zone
-                        val sx = px(room.rx)
-                        val sy = py(room.rz)
-                        // 名称完整缩放适配房间宽度:放得下就全名显示;缩到最小仍放不下则不显示(无省略号)
-                        val fullW = textPaint.measureText(room.label)
-                        val targetW = min(fullW, roomPxW * 0.94f)
-                        var sizePx = if (targetW < fullW) labelSize * (targetW / fullW) else labelSize
-                        val minPx = with(density) { 5.5.dp.toPx() }
-                        if (sizePx < minPx) {
-                            if (!isSel) return@forEach
-                            sizePx = minPx
-                        }
-                        textPaint.textSize = sizePx
-                        textPaint.color = (zoneColors[room.zone] ?: fallbackZoneStyle).label.toArgb()
-                        val rect = Rect(sx - targetW / 2, sy - sizePx, sx + targetW / 2, sy + sizePx * 0.3f)
-                        if (!isSel && drawnLabels.any { it.overlaps(rect) }) return@forEach
-                        drawContext.canvas.nativeCanvas.drawText(room.label, sx, sy + sizePx / 3f, textPaint)
-                        drawnLabels += rect
-                    }
-
-                // 玩家定位(与房间同镜像规则:LCZ 加平移,其余取负)
-                val zoneFiltered = zoneFilter != "All"
-                players.forEach { player ->
-                    val px0 = player.x ?: return@forEach
-                    val pz0 = player.z ?: return@forEach
-                    val py0 = player.y ?: 0.0
-                    if (py0 > 200) return@forEach
-                    val room = closestRoomTo(px0, py0, pz0, filteredRooms)
-                    if (zoneFiltered && room == null) return@forEach
-                    val (rx0, rz0) = if (room?.zone == "LightContainment") {
-                        (px0 + layout.lightShiftDx) to (pz0 + layout.lightShiftDz)
-                    } else {
-                        -px0 to -pz0
-                    }
-                    val sx = px(rx0)
-                    val sy = py(rz0)
-                    drawCircle(Color.Black, radius = 8f, center = Offset(sx, sy))
-                    drawCircle(teamColor(player.team), radius = 6.5f, center = Offset(sx, sy))
-                    val namePaint = Paint().apply {
-                        isAntiAlias = true
-                        textAlign = Paint.Align.LEFT
-                        textSize = 12f
-                        color = onPanel.toArgb()
-                    }
-                    drawContext.canvas.nativeCanvas.drawText(player.nickname, sx + 9f, sy + 4f, namePaint)
                 }
             }
         }
@@ -556,7 +337,7 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
                         Modifier
                             .width(14.dp)
                             .height(10.dp)
-                            .background((zoneColors[zone] ?: fallbackZoneStyle).fill),
+                            .background((zoneColors[zone] ?: palette.fallback).fill),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(label, style = MaterialTheme.typography.labelSmall)
@@ -602,82 +383,6 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
         FacilityControls(selected) { selected = it }
         Spacer(Modifier.height(24.dp))
     }
-}
-
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectMapCamera(
-    onTap: (Offset) -> Unit,
-    onTransform: (pan: Offset, zoom: Float) -> Unit,
-) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val start = down.position
-        var twoFinger = false
-        var moved = false
-        var pastSlop = false
-        var zoomAcc = 1f
-        var panAcc = Offset.Zero
-        val slop = viewConfiguration.touchSlop
-        do {
-            val event = awaitPointerEvent()
-            val pressed = event.changes.filter { it.pressed }
-            if (pressed.size >= 2) {
-                twoFinger = true
-                val zoomChange = event.calculateZoom()
-                val panChange = event.calculatePan()
-                if (!pastSlop) {
-                    zoomAcc *= zoomChange
-                    panAcc += panChange
-                    val centroid = event.calculateCentroidSize(useCurrent = false)
-                    if (abs(1f - zoomAcc) * centroid > slop || panAcc.getDistance() > slop) {
-                        pastSlop = true
-                    }
-                }
-                if (pastSlop) {
-                    onTransform(panChange, zoomChange)
-                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                }
-            } else if (!twoFinger && pressed.size == 1) {
-                if ((pressed[0].position - start).getDistance() > slop) moved = true
-            }
-        } while (event.changes.any { it.pressed })
-        if (!twoFinger && !moved) onTap(start)
-    }
-}
-
-/** 缩放限制在刚好看全图到 8 倍之间,平移不能把地图拖出视口(留一圈边)。 */
-private fun clampMapCamera(
-    scale: Float,
-    pan: Offset,
-    minX: Double,
-    maxX: Double,
-    minZ: Double,
-    maxZ: Double,
-    baseScale: Float,
-    ox: Float,
-    oy: Float,
-    viewW: Float,
-    viewH: Float,
-): Pair<Float, Offset> {
-    val nextScale = scale.coerceIn(1f, 8f)
-    val cx = viewW / 2f
-    val cy = viewH / 2f
-    fun contentX(world: Double) = cx + ((ox + (world * baseScale).toFloat()) - cx) * nextScale
-    fun contentY(world: Double) = cy + ((oy + (world * baseScale).toFloat()) - cy) * nextScale
-    val margin = 24f
-    return nextScale to Offset(
-        clampMapAxis(pan.x, contentX(minX), contentX(maxX), viewW, margin),
-        clampMapAxis(pan.y, contentY(minZ), contentY(maxZ), viewH, margin),
-    )
-}
-
-private fun clampMapAxis(pan: Float, start: Float, end: Float, view: Float, margin: Float): Float {
-    val size = end - start
-    if (size <= view - 2 * margin) {
-        return (view - size) / 2f - start
-    }
-    val minPan = view - margin - end
-    val maxPan = margin - start
-    return pan.coerceIn(minOf(minPan, maxPan), maxOf(minPan, maxPan))
 }
 
 private fun closestRoomTo(px: Double, py: Double, pz: Double, rooms: List<MapRoomUi>): MapRoomUi? {

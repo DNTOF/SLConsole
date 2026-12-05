@@ -211,7 +211,7 @@ object MapGenerator {
             val displayName = when {
                 isCorridor -> MapGenData.corridorName(r.shape)
                 MapGenData.ROOM_NAMES.containsKey(r.name) -> appString(MapGenData.ROOM_NAMES[r.name]!!)
-                else -> r.name.replace(Regex("^\\w{3}_?"), "$1 ")
+                else -> r.name
             }
             MapRoomUi(
                 rawName = r.name,
@@ -321,20 +321,26 @@ object MapGenerator {
     }
 
     /** 槽位键:世界坐标归约到网格(HCZ/EZ 偏移后取整对齐)。 */
-    private fun slotKey(room: SpawnedRoom): Pair<Int, Int> =
+    internal fun slotKey(room: SpawnedRoom): Pair<Int, Int> =
         Math.round(room.worldX / 15.0).toInt() to Math.round(room.worldZ / 15.0).toInt()
 
-    /** 连接臂推导:LCZ 一组,HCZ+EZ 合并一组(同层,偏移后对齐)。 */
-    private fun attachConns(rooms: List<SpawnedRoom>): List<SpawnedRoom> {
+    /**
+     * 连接臂推导:LCZ 一组,HCZ+EZ 合并一组(同层,偏移后对齐)。
+     * [slotOf] 默认用世界坐标归约的网格;回放布局在有 gx/gz 时改用那套格子,避免米制坐标取整把相邻房间并到同一格。
+     */
+    internal fun attachConns(
+        rooms: List<SpawnedRoom>,
+        slotOf: (SpawnedRoom) -> Pair<Int, Int> = { slotKey(it) },
+    ): List<SpawnedRoom> {
         val connByRoom = HashMap<SpawnedRoom, List<Pair<Int, Int>>>()
         val groups = listOf(
             rooms.filter { it.zone == "LightContainment" },
             rooms.filter { it.zone != "LightContainment" },
         )
         for (group in groups) {
-            val bySlot = group.associateBy { slotKey(it) }
+            val bySlot = group.associateBy { slotOf(it) }
             for (room in group) {
-                val (sx, sz) = slotKey(room)
+                val (sx, sz) = slotOf(room)
                 val neighbors = mutableListOf<Pair<Int, Int>>()
                 for (dir in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
                     if (bySlot.containsKey(sx + dir.first to sz + dir.second)) neighbors += dir
