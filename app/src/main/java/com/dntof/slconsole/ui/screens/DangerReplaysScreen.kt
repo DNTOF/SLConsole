@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -903,11 +904,19 @@ private fun ReplayCanvasCard(
     var panY by remember(zoneFilter) { mutableFloatStateOf(0f) }
 
     val bounds = remember(rooms, players.isEmpty(), zoneFilter) {
-        ReplayEngine.computeBounds(rooms, players)
+        // 初始视图贴合房间包围盒:只留半个房间格子的边距,设施铺满卡片宽度
+        ReplayEngine.computeBounds(rooms, players, paddingMeters = 8.0)
     }
     val useGridFallback = remember(rooms) {
         rooms.isNotEmpty() && rooms.all { it.x == 0.0 && it.z == 0.0 }
     }
+    // 画布宽高比跟着地图范围走,地图铺满卡片宽度,不再被固定高度压成窄条
+    val mapAspect = remember(bounds) {
+        val sx = (bounds.maxX - bounds.minX).coerceAtLeast(10.0)
+        val sz = (bounds.maxZ - bounds.minZ).coerceAtLeast(10.0)
+        (sx / sz).toFloat().coerceIn(0.85f, 1.8f)
+    }
+    val roomLabels = remember(rooms) { rooms.map { ReplayMapLabels.displayName(it.name, it.shape) } }
 
     SectionCard(
         title = stringResource(R.string.danger_replays_map_canvas_title),
@@ -936,7 +945,7 @@ private fun ReplayCanvasCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(320.dp)
+                .aspectRatio(mapAspect)
                 .clip(RoundedCornerShape(12.dp))
                 .background(panelBg)
                 .clipToBounds()
@@ -993,14 +1002,18 @@ private fun ReplayCanvasCard(
                 }
 
                 // Draw rooms on grid
-                val roomSizePx = (13.5f * scale).coerceIn(6f, 96f)
+                // 房间格子是 13.5 m 见方,屏幕边长随缩放等比变化(不再封顶),标签字号跟着格子走
+                val roomSizePx = (13.5f * scale).coerceAtLeast(2f)
                 val halfRoom = roomSizePx / 2f
                 val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 val roomPaint = Paint().apply {
                     isAntiAlias = true
                     color = roomLabelColor
-                    textSize = 9.dp.toPx()
                     textAlign = Paint.Align.CENTER
+                }
+                val labelMeasurer = ReplayMapLabels.Measurer { text, fontPx ->
+                    roomPaint.textSize = fontPx
+                    roomPaint.measureText(text)
                 }
 
                 rooms.forEach { room ->
@@ -1022,22 +1035,48 @@ private fun ReplayCanvasCard(
                         cornerRadius = corner,
                         style = Stroke(width = 1.dp.toPx()),
                     )
-                    if (roomSizePx >= 28f && room.name.isNotBlank()) {
-                        drawContext.canvas.nativeCanvas.drawText(
-                            room.name.take(10),
-                            center.x,
-                            center.y + 3.dp.toPx(),
-                            roomPaint,
-                        )
-                    }
                 }
 
+                // 房间名(第二遍,压在所有格子之上):字号是格子边长的固定比例,随格子一起缩放;
+                // 放不进格子就不画,画的时候再按格子裁剪。同一位置叠放的房间只画第一个标签,避免重影。
+                // 玩家在这之后绘制,名字永远在房间文字之上。
+                val labelCenters = ArrayList<Offset>()
+                rooms.forEachIndexed { roomIndex, room ->
+                    val rx = if (useGridFallback && room.gx != null) room.gx * 15.0 else room.x
+                    val rz = if (useGridFallback && room.gz != null) room.gz * 15.0 else room.z
+                    val center = toCanvas(rx, rz)
+                    val layout = ReplayMapLabels.fit(roomLabels.getOrElse(roomIndex) { "" }, roomSizePx, labelMeasurer)
+                    if (layout == null) return@forEachIndexed
+                    if (labelCenters.any { kotlin.math.abs(it.x - center.x) < halfRoom && kotlin.math.abs(it.y - center.y) < halfRoom }) {
+                        return@forEachIndexed
+                    }
+                    labelCenters += center
+                    val nc = drawContext.canvas.nativeCanvas
+                    nc.save()
+                    nc.clipRect(center.x - halfRoom, center.y - halfRoom, center.x + halfRoom, center.y + halfRoom)
+                    roomPaint.textSize = layout.fontPx
+                    val blockH = layout.lineHeightPx * layout.lines.size
+                    val fm = roomPaint.fontMetrics
+                    var baseline = center.y - blockH / 2f + (layout.lineHeightPx - (fm.descent - fm.ascent)) / 2f - fm.ascent
+                    layout.lines.forEach { line ->
+                        nc.drawText(line, center.x, baseline, roomPaint)
+                        baseline += layout.lineHeightPx
+                    }
+                    nc.restore()
+                }
                 // Draw players with yaw arrows & Surface/off-grid indication
                 val namePaint = Paint().apply {
                     isAntiAlias = true
                     color = labelTextColor
                     textSize = 10.dp.toPx()
                     textAlign = Paint.Align.LEFT
+                }
+                // 玩家名带一圈面板底色描边,压在房间格子上也读得清
+                val nameHaloPaint = Paint(namePaint).apply {
+                    color = panelBg.toArgb()
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3.dp.toPx()
+                    strokeJoin = Paint.Join.ROUND
                 }
                 val dotRadius = 5.5.dp.toPx()
 
@@ -1093,12 +1132,11 @@ private fun ReplayCanvasCard(
                         )
                     }
 
-                    drawContext.canvas.nativeCanvas.drawText(
-                        p.nickname.take(14),
-                        pt.x + dotRadius + 4.dp.toPx(),
-                        pt.y + 3.dp.toPx(),
-                        namePaint,
-                    )
+                    val nameX = pt.x + dotRadius + 4.dp.toPx()
+                    val nameY = pt.y + 3.dp.toPx()
+                    val nick = p.nickname.take(14)
+                    drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, nameHaloPaint)
+                    drawContext.canvas.nativeCanvas.drawText(nick, nameX, nameY, namePaint)
                 }
             }
         }
