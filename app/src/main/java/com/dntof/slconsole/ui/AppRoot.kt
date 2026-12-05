@@ -144,6 +144,7 @@ import com.dntof.slconsole.ui.screens.AboutScreen
 import com.dntof.slconsole.ui.screens.AuditScreen
 import com.dntof.slconsole.ui.screens.BansScreen
 import com.dntof.slconsole.ui.screens.ConsoleScreen
+import com.dntof.slconsole.ui.screens.DangerZoneScreen
 import com.dntof.slconsole.ui.screens.DashboardScreen
 import com.dntof.slconsole.ui.screens.EventsScreen
 import com.dntof.slconsole.ui.screens.FilesScreen
@@ -342,12 +343,13 @@ object Routes {
     const val SERVERS = "servers"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val DANGER_ZONE = "dangerZone"
     const val SERVER_EDIT = "serverEdit?serverId={serverId}"
 
     fun serverEdit(id: String?): String = "serverEdit?serverId=${id ?: ""}"
 
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -365,6 +367,7 @@ object Routes {
         SERVERS to R.string.common_servers,
         SETTINGS to R.string.common_settings,
         ABOUT to R.string.common_about,
+        DANGER_ZONE to R.string.common_danger_zone,
         SERVER_EDIT to R.string.app_root_edit_server,
     )
 }
@@ -870,6 +873,12 @@ private fun AppNavHost(
                 )
             }
             composable(Routes.ABOUT) { AboutScreen() }
+            composable(Routes.DANGER_ZONE) { entry ->
+                DangerZoneScreen(
+                    entryId = entry.id,
+                    onExit = { navController.popBackStack() },
+                )
+            }
         }
     }
 }

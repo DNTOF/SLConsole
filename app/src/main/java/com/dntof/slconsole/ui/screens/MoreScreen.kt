@@ -3,7 +3,10 @@
 
 package com.dntof.slconsole.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,30 +15,45 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsRemote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.BuildConfig
+import com.dntof.slconsole.ui.LocalSnackbarHost
 import com.dntof.slconsole.ui.Routes
 import com.dntof.slconsole.ui.withBottomChrome
 import com.dntof.slconsole.ui.components.AppLayout
@@ -44,6 +62,7 @@ import com.dntof.slconsole.ui.components.LocalAppLayout
 import androidx.compose.ui.res.stringResource
 import com.dntof.slconsole.R
 import androidx.annotation.StringRes
+import kotlinx.coroutines.launch
 
 private data class HubEntry(
     val route: String,
@@ -94,6 +113,11 @@ private val HUB_GROUPS = listOf(
 @Composable
 fun MoreScreen(onNavigate: (String) -> Unit) {
     val columns = if (LocalAppLayout.current == AppLayout.Compact) 2 else 3
+    val context = LocalContext.current
+    val snackbar = LocalSnackbarHost.current
+    val scope = rememberCoroutineScope()
+    var dangerNotice by remember { mutableStateOf<String?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp).withBottomChrome(),
@@ -113,10 +137,96 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
             }
         }
         item {
+            DangerZoneHubSection(
+                notice = dangerNotice,
+                onClick = {
+                    dangerNotice = null
+                    DangerZoneAuth.requestEntry(
+                        context = context,
+                        onGranted = { onNavigate(Routes.DANGER_ZONE) },
+                        onBlocked = { message ->
+                            dangerNotice = message
+                            scope.launch { snackbar.showSnackbar(message, withDismissAction = true) }
+                        },
+                    )
+                },
+            )
+        }
+        item {
             Text(
                 "SLConsole ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DangerZoneHubSection(
+    notice: String?,
+    onClick: () -> Unit,
+) {
+    val errorColor = MaterialTheme.colorScheme.error
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            stringResource(R.string.more_danger_zone_section),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = errorColor,
+        )
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, errorColor.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(errorColor.copy(alpha = 0.16f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.GppMaybe,
+                        contentDescription = null,
+                        tint = errorColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.common_danger_zone),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.more_danger_zone_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = errorColor,
+                )
+            }
+        }
+        notice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = errorColor,
             )
         }
     }

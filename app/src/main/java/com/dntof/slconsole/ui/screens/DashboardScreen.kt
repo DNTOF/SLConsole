@@ -3,8 +3,10 @@
 
 package com.dntof.slconsole.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,9 +40,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,15 +56,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.microsoft.clarity.modifiers.clarityMask
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dntof.slconsole.data.model.LogStatusData
 import com.dntof.slconsole.data.model.ServerData
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.remote.LogWarningFormat
+import com.dntof.slconsole.data.remote.LogWarningStore
 import com.dntof.slconsole.data.repo.ControlRepository
 import com.dntof.slconsole.data.repo.MonitorEngine
 import com.dntof.slconsole.ui.LocalSnackbarHost
+import com.dntof.slconsole.ui.LocalTopChrome
+import com.dntof.slconsole.ui.belowTopBar
 import com.dntof.slconsole.ui.withBottomChrome
 import com.dntof.slconsole.ui.Routes
 import com.dntof.slconsole.ui.components.AppSurface
@@ -96,20 +107,112 @@ fun DashboardScreen(
     onAddServer: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
+    val server = rememberActiveServer()
     val monitorState by MonitorEngine.state.collectAsState()
-    when (val state = monitorState) {
-        is MonitorEngine.MonitorState.Idle -> EmptyState(
-            Icons.Outlined.SpaceDashboard,
-            stringResource(R.string.common_no_servers_yet),
-            stringResource(R.string.dashboard_add_game_server_running_sldataapi),
-            stringResource(R.string.common_add_server),
-            onAddServer,
-        )
-        is MonitorEngine.MonitorState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    val refreshTicks by MonitorEngine.refreshTicks.collectAsState()
+    val warnings by LogWarningStore.warnings.collectAsState()
+    val activeWarning = server?.id?.let { warnings[it] }?.takeIf { it.warning }
+
+    LaunchedEffect(server?.id) {
+        LogWarningStore.clearExcept(server?.id)
+    }
+    LaunchedEffect(
+        server?.id,
+        server?.host,
+        server?.port,
+        server?.apiKey,
+        server?.controlTransport,
+        server?.certFingerprint,
+        server?.tlsSeen,
+        refreshTicks,
+    ) {
+        val current = server
+        if (current == null) {
+            LogWarningStore.reset()
+            return@LaunchedEffect
         }
-        is MonitorEngine.MonitorState.Error -> ErrorPanel(state.message) { MonitorEngine.refreshNow() }
-        is MonitorEngine.MonitorState.Ready -> DashboardContent(state, onOpenPlayers, onOpenControl, onNavigate)
+        ControlRepository.refreshLogStatus(current)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (activeWarning != null) {
+            Box(Modifier.belowTopBar()) {
+                LogSizeWarningBanner(activeWarning)
+            }
+        }
+        CompositionLocalProvider(
+            LocalTopChrome provides if (activeWarning != null) 0.dp else LocalTopChrome.current,
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val state = monitorState) {
+                    is MonitorEngine.MonitorState.Idle -> EmptyState(
+                        Icons.Outlined.SpaceDashboard,
+                        stringResource(R.string.common_no_servers_yet),
+                        stringResource(R.string.dashboard_add_game_server_running_sldataapi),
+                        stringResource(R.string.common_add_server),
+                        onAddServer,
+                    )
+                    is MonitorEngine.MonitorState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    is MonitorEngine.MonitorState.Error -> ErrorPanel(state.message) { MonitorEngine.refreshNow() }
+                    is MonitorEngine.MonitorState.Ready -> DashboardContent(state, onOpenPlayers, onOpenControl, onNavigate)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogSizeWarningBanner(status: LogStatusData) {
+    val dark = isSystemInDarkTheme()
+    val containerColor = if (dark) Color(0xFF3E2E08) else Color(0xFFFEF3C7)
+    val borderColor = if (dark) Color(0xFFF59E0B).copy(alpha = 0.65f) else Color(0xFFD97706).copy(alpha = 0.55f)
+    val accentColor = if (dark) Color(0xFFFCD34D) else Color(0xFF92400E)
+    val bodyColor = if (dark) Color(0xFFFEF3C7) else Color(0xFF78350F)
+    val configuration = LocalConfiguration.current
+    val lines = remember(status, configuration) { LogWarningFormat.formatLines(status) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                Icons.Outlined.Warning,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.padding(top = 2.dp).size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(
+                modifier = Modifier.weight(1f).clarityMask(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.log_warning_banner_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor,
+                )
+                lines.forEach { line ->
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = bodyColor,
+                    )
+                }
+            }
+        }
     }
 }
 
