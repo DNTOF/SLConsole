@@ -112,6 +112,8 @@ sealed interface DangerZoneError {
         const val CODE_RANGE_NOT_SATISFIABLE = "range_not_satisfiable"
         const val CODE_HTTP_TLS_REQUIRED = "tls_required"
         const val CODE_INTERNAL_ERROR = "internal_error"
+        const val CODE_FILE_TOO_LARGE = "danger_file_too_large"
+        const val CODE_TOO_MANY_REQUESTS = "too_many_requests"
 
         // Recording-specific codes (section 2.9)
         const val CODE_INVALID_RECORDING_ID = "invalid_recording_id"
@@ -162,6 +164,8 @@ sealed interface DangerZoneError {
             CODE_RANGE_NOT_SATISFIABLE,
             CODE_HTTP_TLS_REQUIRED,
             CODE_INTERNAL_ERROR,
+            CODE_FILE_TOO_LARGE,
+            CODE_TOO_MANY_REQUESTS,
             CODE_INVALID_RECORDING_ID,
             CODE_RECORDING_NOT_FOUND,
             CODE_RECORDING_SPEAKERS_MISSING,
@@ -208,6 +212,15 @@ sealed interface DangerZoneError {
             CODE_RANGE_NOT_SATISFIABLE -> appString(R.string.danger_error_range_not_satisfiable)
             CODE_HTTP_TLS_REQUIRED -> appString(R.string.danger_error_http_tls_required)
             CODE_INTERNAL_ERROR -> appString(R.string.danger_error_internal_error)
+            CODE_FILE_TOO_LARGE -> {
+                val limit = (data?.get("limit_bytes") as? JsonPrimitive)?.longOrNull
+                if (limit != null && limit > 0L) {
+                    appString(R.string.danger_error_file_too_large_limit, Format.bytes(limit))
+                } else {
+                    appString(R.string.danger_error_file_too_large)
+                }
+            }
+            CODE_TOO_MANY_REQUESTS -> appString(R.string.danger_error_too_many_requests)
             CODE_INVALID_RECORDING_ID -> appString(R.string.danger_error_invalid_recording_id)
             CODE_RECORDING_NOT_FOUND -> appString(R.string.danger_error_recording_not_found)
             CODE_RECORDING_SPEAKERS_MISSING -> appString(R.string.danger_error_recording_speakers_missing)
@@ -292,6 +305,9 @@ sealed interface DangerZoneError {
             }
             if (status == 426) {
                 return Coded(CODE_HTTP_TLS_REQUIRED, status, message, errorData)
+            }
+            if (status == 429) {
+                return Coded(CODE_TOO_MANY_REQUESTS, status, message, errorData)
             }
             if (status == 405) {
                 return Coded(CODE_METHOD_NOT_ALLOWED, status, message, errorData)

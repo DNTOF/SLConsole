@@ -990,6 +990,8 @@ private fun DangerToolsCard(
     val recordingsReady = gateOk && status.recordingsEnabled
     val pluginsReady = gateOk && status.pluginsEnabled
     val replaysReady = gateOk && status.replaysEnabled
+    val filesReady = gateOk && status.filesEnabled
+    val terminalReady = gateOk && status.terminalEnabled
     fun toolHint(featureEnabled: Boolean, disabledText: String): String? = when {
         !hasRootKey -> appString(R.string.danger_zone_tool_needs_root_key)
         status == null -> appString(R.string.danger_zone_tool_waiting_status)
@@ -1002,6 +1004,8 @@ private fun DangerToolsCard(
     val recordingsHint = toolHint(status?.recordingsEnabled == true, stringResource(R.string.danger_recordings_disabled_hint))
     val pluginsHint = toolHint(status?.pluginsEnabled == true, stringResource(R.string.danger_plugins_disabled_hint))
     val replaysHint = toolHint(status?.replaysEnabled == true, stringResource(R.string.danger_replays_disabled_hint))
+    val filesHint = toolHint(status?.filesEnabled == true, stringResource(R.string.danger_files_disabled_hint))
+    val terminalHint = toolHint(status?.terminalEnabled == true, stringResource(R.string.danger_terminal_disabled_hint))
 
     SectionCard(
         title = stringResource(R.string.danger_zone_tools_title),
@@ -1032,15 +1036,21 @@ private fun DangerToolsCard(
                 disabledHint = replaysHint,
                 onClick = { onNavigateTool(Routes.DANGER_REPLAYS) },
             )
-            DisabledDangerToolRow(
+            DangerToolRow(
                 icon = Icons.Outlined.Folder,
-                title = stringResource(R.string.danger_zone_tool_files_coming_soon),
+                title = stringResource(R.string.danger_files_title),
                 subtitle = stringResource(R.string.danger_zone_tool_files_subtitle),
+                enabled = filesReady,
+                disabledHint = filesHint,
+                onClick = { onNavigateTool(Routes.DANGER_FILES) },
             )
-            DisabledDangerToolRow(
+            DangerToolRow(
                 icon = Icons.Outlined.Terminal,
-                title = stringResource(R.string.danger_zone_tool_terminal_coming_soon),
+                title = stringResource(R.string.danger_terminal_title),
                 subtitle = stringResource(R.string.danger_zone_tool_terminal_subtitle),
+                enabled = terminalReady,
+                disabledHint = terminalHint,
+                onClick = { onNavigateTool(Routes.DANGER_TERMINAL) },
             )
         }
     }
@@ -1107,50 +1117,6 @@ private fun DangerToolRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DisabledDangerToolRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-) {
-    AppSurface(
-        modifier = Modifier.fillMaxWidth().alpha(0.55f),
-        enabled = false,
-        role = GlassRole.Row,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            InfoChip(
-                text = stringResource(R.string.danger_zone_coming_soon_badge),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

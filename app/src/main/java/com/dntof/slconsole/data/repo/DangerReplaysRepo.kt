@@ -135,7 +135,7 @@ object DangerReplaysRepo {
                     lastNext = next
                     val hasMore = res.data.truncatedWindow && next != null && next > cursor
                     onPage(all.toList(), pages, hasMore)
-                    if (!hasMore) {
+                    if (!hasMore || next == null) {
                         return Result.Ok(
                             PagedFramesSummary(
                                 frames = all,
@@ -146,7 +146,7 @@ object DangerReplaysRepo {
                             ),
                         )
                     }
-                    cursor = next!!
+                    cursor = next
                 }
             }
         }
