@@ -180,6 +180,7 @@ data class PluginListData(
 data class AuditEntry(
     val time: String? = null,
     val actor: String? = null,
+    val ip: String? = null,
     val endpoint: String? = null,
     val body: String? = null,
     val success: Boolean = false,
@@ -189,6 +190,7 @@ data class AuditEntry(
 @Serializable
 data class AuditListData(
     val count: Int = 0,
+    val scope: String? = null,
     val entries: List<AuditEntry> = emptyList(),
 )
 
@@ -302,4 +304,81 @@ data class ReportRecord(
     val reason: String? = null,
     @SerialName("reported_at") val reportedAt: String? = null,
     val status: String = "pending",
+)
+
+/** danger_audit 分类的写入失败状态(SLDataAPI 2.6.4)。 */
+@Serializable
+data class LogWriteFailure(
+    val active: Boolean = false,
+    @SerialName("failure_count") val failureCount: Int = 0,
+    @SerialName("total_failures") val totalFailures: Int = 0,
+    @SerialName("last_failure_utc") val lastFailureUtc: String? = null,
+)
+
+/** POST /control/logs/status 与 WS logs.size_warning 中的单个日志分类项。 */
+@Serializable
+data class LogStatusItem(
+    val category: String = "",
+    @SerialName("file_count") val fileCount: Int = 0,
+    @SerialName("total_bytes") val totalBytes: Long = 0,
+    @SerialName("largest_file_bytes") val largestFileBytes: Long = 0,
+    val reasons: List<String> = emptyList(),
+    val codes: List<String> = emptyList(),
+    val code: String = "",
+    @SerialName("limit_bytes") val limitBytes: Long = 0,
+    @SerialName("limit_file_bytes") val limitFileBytes: Long = 0,
+    @SerialName("limit_count") val limitCount: Int = 0,
+    val message: String = "",
+    @SerialName("write_failure") val writeFailure: LogWriteFailure? = null,
+) {
+    val isWarned: Boolean
+        get() = reasons.isNotEmpty() || codes.isNotEmpty() || code.isNotBlank() || writeFailure?.active == true
+}
+
+/** POST /control/logs/status 响应 data 与 WS logs.size_warning 事件 data。 */
+@Serializable
+data class LogStatusData(
+    val code: String = "",
+    val warning: Boolean = false,
+    val level: String = "",
+    val items: List<LogStatusItem> = emptyList(),
+) {
+    val warnedItems: List<LogStatusItem>
+        get() = items.filter { it.isWarned }
+}
+
+/** POST /control/whoami 响应 data(SLDataAPI 2.6.4)。 */
+@Serializable
+data class WhoamiData(
+    @SerialName("key_id") val keyId: String = "",
+    val role: String = "",
+)
+
+/** POST /control/danger/status 响应中的上限配置。 */
+@Serializable
+data class DangerLimitsData(
+    @SerialName("whole_file_bytes") val wholeFileBytes: Long = 0,
+    @SerialName("chunk_bytes") val chunkBytes: Long = 0,
+    @SerialName("body_bytes") val bodyBytes: Long = 0,
+    @SerialName("recording_chunk_bytes") val recordingChunkBytes: Long = 0,
+    @SerialName("plugin_max_bytes") val pluginMaxBytes: Long = 0,
+    @SerialName("replay_chunk_bytes") val replayChunkBytes: Long = 0,
+    @SerialName("replay_max_frame_bytes") val replayMaxFrameBytes: Long = 0,
+    @SerialName("replay_max_frames") val replayMaxFrames: Int = 0,
+)
+
+/** POST /control/danger/status 响应 data(SLDataAPI 2.6.4)。 */
+@Serializable
+data class DangerStatusData(
+    val enabled: Boolean = false,
+    @SerialName("files_enabled") val filesEnabled: Boolean = false,
+    @SerialName("terminal_enabled") val terminalEnabled: Boolean = false,
+    @SerialName("recordings_enabled") val recordingsEnabled: Boolean = false,
+    @SerialName("plugins_enabled") val pluginsEnabled: Boolean = false,
+    @SerialName("replays_enabled") val replaysEnabled: Boolean = false,
+    @SerialName("replay_recording_enabled") val replayRecordingEnabled: Boolean = false,
+    @SerialName("native_tls") val nativeTls: Boolean = false,
+    @SerialName("root_key_exists") val rootKeyExists: Boolean = false,
+    @SerialName("caller_is_root") val callerIsRoot: Boolean = false,
+    val limits: DangerLimitsData = DangerLimitsData(),
 )
