@@ -10,6 +10,7 @@ import com.dntof.slconsole.data.model.WhoamiData
 import com.dntof.slconsole.data.remote.AppJson
 import com.dntof.slconsole.data.remote.DangerZoneError
 import com.dntof.slconsole.data.remote.LogWarningStore
+import com.dntof.slconsole.data.remote.ServerRestartStore
 import com.dntof.slconsole.data.remote.SlHttpClient
 import com.dntof.slconsole.data.remote.WsControlClient
 import com.dntof.slconsole.data.remote.tls.TransportFailure
@@ -350,6 +351,7 @@ object ControlRepository {
         dangerWsClients.remove(serverId)?.stop()
         TransportSession.invalidate(serverId)
         LogWarningStore.clear(serverId)
+        ServerRestartStore.dismiss(serverId)
     }
 
     /** 只保留列表内的服务器客户端,其余停止并移除。 */
@@ -360,6 +362,7 @@ object ControlRepository {
         val staleDanger = dangerWsClients.keys.filterNot { it in keepIds }
         staleDanger.forEach { id -> dangerWsClients.remove(id)?.stop() }
         LogWarningStore.retainOnly(keepIds)
+        ServerRestartStore.retainOnly(keepIds)
     }
 
     @Synchronized
@@ -369,5 +372,6 @@ object ControlRepository {
         dangerWsClients.values.forEach { it.stop() }
         dangerWsClients.clear()
         LogWarningStore.reset()
+        ServerRestartStore.reset()
     }
 }

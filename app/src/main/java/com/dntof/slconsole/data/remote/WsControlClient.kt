@@ -7,6 +7,7 @@ import com.dntof.slconsole.data.model.ControlBeta
 import com.dntof.slconsole.data.model.HostAddress
 import com.dntof.slconsole.data.model.LogStatusData
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.model.ServerRestartScheduledData
 import com.dntof.slconsole.data.model.SlEvent
 import com.dntof.slconsole.data.remote.tls.HelloTlsCheck
 import com.dntof.slconsole.data.remote.tls.TlsClients
@@ -227,6 +228,13 @@ class WsControlClient(
                             LogWarningStore.update(config.id, status)
                         }
                     }
+                    if (name == EVENT_SERVER_RESTART_SCHEDULED) {
+                        runCatching {
+                            AppJson.json.decodeFromJsonElement(ServerRestartScheduledData.serializer(), data)
+                        }.getOrNull()?.let { notice ->
+                            ServerRestartStore.publish(config.id, notice)
+                        }
+                    }
                     val event = SlEvent(
                         event = name,
                         utc = (obj["utc"] as? JsonPrimitive)?.content,
@@ -431,6 +439,7 @@ class WsControlClient(
 
     companion object {
         const val EVENT_LOGS_SIZE_WARNING = "logs.size_warning"
+        const val EVENT_SERVER_RESTART_SCHEDULED = "server.restart_scheduled"
         private const val HEARTBEAT_MS = 25_000L
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val MAX_EVENT_CACHE = 250

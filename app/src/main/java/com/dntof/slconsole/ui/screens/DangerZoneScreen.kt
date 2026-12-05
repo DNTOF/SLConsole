@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -985,16 +986,19 @@ private fun DangerToolsCard(
     onNavigateTool: (String) -> Unit,
 ) {
     val gateOk = hasRootKey && status != null && status.enabled && status.nativeTls && status.callerIsRoot
-    val recordingsReady = gateOk && status?.recordingsEnabled == true
-    val recordingsHint = when {
-        !hasRootKey -> stringResource(R.string.danger_zone_tool_needs_root_key)
-        status == null -> stringResource(R.string.danger_zone_tool_waiting_status)
-        !status.enabled -> stringResource(R.string.danger_zone_error_disabled)
-        !status.nativeTls -> stringResource(R.string.danger_zone_error_tls_required)
-        !status.callerIsRoot -> stringResource(R.string.danger_zone_error_root_required)
-        !status.recordingsEnabled -> stringResource(R.string.danger_recordings_disabled_hint)
+    val recordingsReady = gateOk && status.recordingsEnabled
+    val pluginsReady = gateOk && status.pluginsEnabled
+    fun toolHint(featureEnabled: Boolean, disabledText: String): String? = when {
+        !hasRootKey -> appString(R.string.danger_zone_tool_needs_root_key)
+        status == null -> appString(R.string.danger_zone_tool_waiting_status)
+        !status.enabled -> appString(R.string.danger_zone_error_disabled)
+        !status.nativeTls -> appString(R.string.danger_zone_error_tls_required)
+        !status.callerIsRoot -> appString(R.string.danger_zone_error_root_required)
+        !featureEnabled -> disabledText
         else -> null
     }
+    val recordingsHint = toolHint(status?.recordingsEnabled == true, stringResource(R.string.danger_recordings_disabled_hint))
+    val pluginsHint = toolHint(status?.pluginsEnabled == true, stringResource(R.string.danger_plugins_disabled_hint))
 
     SectionCard(
         title = stringResource(R.string.danger_zone_tools_title),
@@ -1008,6 +1012,14 @@ private fun DangerToolsCard(
                 enabled = recordingsReady,
                 disabledHint = recordingsHint,
                 onClick = { onNavigateTool(Routes.DANGER_RECORDINGS) },
+            )
+            DangerToolRow(
+                icon = Icons.Outlined.Extension,
+                title = stringResource(R.string.danger_plugins_title),
+                subtitle = stringResource(R.string.danger_plugins_tool_subtitle),
+                enabled = pluginsReady,
+                disabledHint = pluginsHint,
+                onClick = { onNavigateTool(Routes.DANGER_PLUGINS) },
             )
             DisabledDangerToolRow(
                 icon = Icons.Outlined.Folder,

@@ -122,6 +122,21 @@ sealed interface DangerZoneError {
         const val CODE_RECORDING_NOT_FINALIZED = "recording_not_finalized"
         const val CODE_RECORDING_MIX_UNAVAILABLE = "recording_mix_unavailable"
 
+        // Plugin-specific codes (section 3.9)
+        const val CODE_RESTART_CONFIRMATION_REQUIRED = "restart_confirmation_required"
+        const val CODE_PLUGIN_SELF_OVERWRITE_FORBIDDEN = "plugin_self_overwrite_forbidden"
+        const val CODE_PLUGIN_NOT_STAGED = "plugin_not_staged"
+        const val CODE_UPLOAD_OFFSET_MISMATCH = "danger_upload_offset_mismatch"
+        const val CODE_EXILED_NOT_INSTALLED = "exiled_not_installed"
+        const val CODE_PLUGIN_SHA256_MISMATCH = "plugin_sha256_mismatch"
+        const val CODE_CONFLICT = "conflict"
+        const val CODE_PLUGIN_TOO_LARGE = "plugin_too_large"
+        const val CODE_UPLOAD_CHECKSUM_MISMATCH = "danger_upload_checksum_mismatch"
+        const val CODE_PLUGIN_INVALID_ASSEMBLY = "plugin_invalid_assembly"
+        const val CODE_PLUGIN_FRAMEWORK_UNKNOWN = "plugin_framework_unknown"
+        const val CODE_PLUGIN_INVALID_NAME = "plugin_invalid_name"
+        const val CODE_PLUGIN_TARGET_UNAVAILABLE = "plugin_target_unavailable"
+
         private val FEATURE_DISABLED_CODES = setOf(
             CODE_RECORDINGS_DISABLED,
             CODE_PLUGINS_DISABLED,
@@ -148,7 +163,22 @@ sealed interface DangerZoneError {
             CODE_RECORDING_TRACK_NOT_FOUND,
             CODE_RECORDING_NOT_FINALIZED,
             CODE_RECORDING_MIX_UNAVAILABLE,
+            CODE_RESTART_CONFIRMATION_REQUIRED,
+            CODE_PLUGIN_SELF_OVERWRITE_FORBIDDEN,
+            CODE_PLUGIN_NOT_STAGED,
+            CODE_UPLOAD_OFFSET_MISMATCH,
+            CODE_EXILED_NOT_INSTALLED,
+            CODE_PLUGIN_SHA256_MISMATCH,
+            CODE_CONFLICT,
+            CODE_PLUGIN_TOO_LARGE,
+            CODE_UPLOAD_CHECKSUM_MISMATCH,
+            CODE_PLUGIN_INVALID_ASSEMBLY,
+            CODE_PLUGIN_FRAMEWORK_UNKNOWN,
+            CODE_PLUGIN_INVALID_NAME,
+            CODE_PLUGIN_TARGET_UNAVAILABLE,
         )
+
+        fun blockerMessage(code: String): String = codedMessage(code, code, null)
 
         private fun codedMessage(code: String, detail: String, data: JsonObject?): String = when (code) {
             CODE_BAD_REQUEST -> appString(R.string.danger_error_bad_request)
@@ -175,6 +205,33 @@ sealed interface DangerZoneError {
             CODE_RECORDING_TRACK_NOT_FOUND -> appString(R.string.danger_error_recording_track_not_found)
             CODE_RECORDING_NOT_FINALIZED -> appString(R.string.danger_error_recording_not_finalized)
             CODE_RECORDING_MIX_UNAVAILABLE -> appString(R.string.danger_error_recording_mix_unavailable)
+            CODE_RESTART_CONFIRMATION_REQUIRED -> appString(R.string.danger_error_restart_confirmation_required)
+            CODE_PLUGIN_SELF_OVERWRITE_FORBIDDEN -> appString(R.string.danger_error_plugin_self_overwrite_forbidden)
+            CODE_PLUGIN_NOT_STAGED -> appString(R.string.danger_error_plugin_not_staged)
+            CODE_UPLOAD_OFFSET_MISMATCH -> {
+                val expected = (data?.get("expected_offset") as? JsonPrimitive)?.longOrNull
+                if (expected != null) {
+                    appString(R.string.danger_error_upload_offset_mismatch_expected, Format.bytes(expected))
+                } else {
+                    appString(R.string.danger_error_upload_offset_mismatch)
+                }
+            }
+            CODE_EXILED_NOT_INSTALLED -> appString(R.string.danger_error_exiled_not_installed)
+            CODE_PLUGIN_SHA256_MISMATCH -> appString(R.string.danger_error_plugin_sha256_mismatch)
+            CODE_CONFLICT -> appString(R.string.danger_error_plugin_conflict)
+            CODE_PLUGIN_TOO_LARGE -> {
+                val limit = (data?.get("limit_bytes") as? JsonPrimitive)?.longOrNull
+                if (limit != null && limit > 0L) {
+                    appString(R.string.danger_error_plugin_too_large_limit, Format.bytes(limit))
+                } else {
+                    appString(R.string.danger_error_plugin_too_large)
+                }
+            }
+            CODE_UPLOAD_CHECKSUM_MISMATCH -> appString(R.string.danger_error_upload_checksum_mismatch)
+            CODE_PLUGIN_INVALID_ASSEMBLY -> appString(R.string.danger_error_plugin_invalid_assembly)
+            CODE_PLUGIN_FRAMEWORK_UNKNOWN -> appString(R.string.danger_error_plugin_framework_unknown)
+            CODE_PLUGIN_INVALID_NAME -> appString(R.string.danger_error_plugin_invalid_name)
+            CODE_PLUGIN_TARGET_UNAVAILABLE -> appString(R.string.danger_error_plugin_target_unavailable)
             else -> detail.ifBlank { code }
         }
 

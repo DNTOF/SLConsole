@@ -120,6 +120,7 @@ import com.microsoft.clarity.modifiers.clarityMask
 import com.dntof.slconsole.data.local.GlassGuard
 import com.dntof.slconsole.data.local.SignatureCheck
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.remote.ServerRestartStore
 import com.dntof.slconsole.data.repo.ControlRepository
 import com.dntof.slconsole.data.repo.MonitorEngine
 import com.dntof.slconsole.data.update.UpdateLinks
@@ -131,6 +132,7 @@ import com.dntof.slconsole.ui.components.LocalAppLayout
 import com.dntof.slconsole.ui.components.LocalChromeBackdrop
 import com.dntof.slconsole.ui.components.LocalLiquidGlass
 import com.dntof.slconsole.ui.components.LocalOrbBackdrop
+import com.dntof.slconsole.ui.components.RestartScheduledBanner
 import com.dntof.slconsole.ui.components.StatusDot
 import com.dntof.slconsole.ui.components.TlsPromptHost
 import com.dntof.slconsole.ui.components.TlsStatusBanner
@@ -144,6 +146,7 @@ import com.dntof.slconsole.ui.screens.AboutScreen
 import com.dntof.slconsole.ui.screens.AuditScreen
 import com.dntof.slconsole.ui.screens.BansScreen
 import com.dntof.slconsole.ui.screens.ConsoleScreen
+import com.dntof.slconsole.ui.screens.DangerPluginsScreen
 import com.dntof.slconsole.ui.screens.DangerRecordingsScreen
 import com.dntof.slconsole.ui.screens.DangerZoneAuth
 import com.dntof.slconsole.ui.screens.DangerZoneScreen
@@ -347,15 +350,16 @@ object Routes {
     const val ABOUT = "about"
     const val DANGER_ZONE = "dangerZone"
     const val DANGER_RECORDINGS = "dangerRecordings"
+    const val DANGER_PLUGINS = "dangerPlugins"
     const val SERVER_EDIT = "serverEdit?serverId={serverId}"
 
     fun serverEdit(id: String?): String = "serverEdit?serverId=${id ?: ""}"
 
-    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS)
+    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS, DANGER_PLUGINS)
     val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
 
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -375,6 +379,7 @@ object Routes {
         ABOUT to R.string.common_about,
         DANGER_ZONE to R.string.common_danger_zone,
         DANGER_RECORDINGS to R.string.danger_recordings_title,
+        DANGER_PLUGINS to R.string.danger_plugins_title,
         SERVER_EDIT to R.string.app_root_edit_server,
     )
 }
@@ -483,6 +488,15 @@ fun AppRoot(startupNotice: String? = null) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val restartNotices by ServerRestartStore.notices.collectAsState()
+    val activeRestartNotice = activeServer?.id?.let { restartNotices[it] }
+    LaunchedEffect(activeRestartNotice?.id) {
+        val notice = activeRestartNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            com.dntof.slconsole.util.appString(R.string.danger_plugins_restart_banner_title, notice.data.inSeconds),
+            withDismissAction = true,
+        )
+    }
     LaunchedEffect(startupNotice) {
         if (!startupNotice.isNullOrBlank()) snackbarHostState.showSnackbar(startupNotice)
     }
@@ -803,6 +817,7 @@ private fun BarSurface(content: @Composable () -> Unit) {
             color = if (glass) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant,
         )
         TlsStatusBanner()
+        RestartScheduledBanner()
     }
 }
 
@@ -897,6 +912,11 @@ private fun AppNavHost(
             }
             composable(Routes.DANGER_RECORDINGS) {
                 DangerRecordingsScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_PLUGINS) {
+                DangerPluginsScreen(
                     onExit = { navController.popBackStack() },
                 )
             }
