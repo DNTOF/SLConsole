@@ -37,6 +37,7 @@ object ControlRepository {
             val code: String? = null,
             val tls: TransportFailure? = null,
             val fromHandshake: Boolean = false,
+            val errorData: JsonObject? = null,
         ) : ControlOutcome
     }
 
@@ -52,6 +53,7 @@ object ControlRepository {
 
     private val http = SlHttpClient()
     private val wsClients = LinkedHashMap<String, WsControlClient>()
+    private val dangerWsClients = LinkedHashMap<String, WsControlClient>()
 
     suspend fun call(
         server: ServerConfig,
@@ -89,6 +91,7 @@ object ControlRepository {
                 status = result.status,
                 code = result.code,
                 tls = result.tls,
+                errorData = result.errorData,
             )
         }
     }
@@ -97,8 +100,13 @@ object ControlRepository {
         return callOnWsClient(eventsClient(server), path, body)
     }
 
-    private suspend fun callOnWsClient(ws: WsControlClient, path: String, body: JsonObject): ControlOutcome {
-        return when (val result = ws.call(path, body)) {
+    private suspend fun callOnWsClient(
+        ws: WsControlClient,
+        path: String,
+        body: JsonObject,
+        timeoutMs: Long = 30_000L,
+    ): ControlOutcome {
+        return when (val result = ws.call(path, body, timeoutMs = timeoutMs)) {
             is WsControlClient.CallResult.Success -> {
                 // WS result.data = 服务端完整响应体 {success, message, data: {...}},
                 // 与 HTTP 信封不同,需解包内层 data 才能与 HTTP 路径行为一致(Web 端 hub.ts 同做法)
@@ -126,6 +134,7 @@ object ControlRepository {
                         code = result.code,
                         tls = result.tls,
                         fromHandshake = true,
+                        errorData = result.errorData,
                     )
                 } else {
                     ControlOutcome.Failure(
@@ -133,6 +142,7 @@ object ControlRepository {
                         status = result.status,
                         code = result.code,
                         tls = result.tls,
+                        errorData = result.errorData,
                     )
                 }
             }
@@ -277,6 +287,50 @@ object ControlRepository {
     private fun isTlsFailure(error: DangerZoneError): Boolean =
         error is DangerZoneError.TlsPinFailed || error is DangerZoneError.TlsError
 
+    /**
+     * Calls a `/control/danger/ *` endpoint with the supplied [rootKey], routed over HTTP or WS
+     * per [server.controlTransport]. Root WS connections are strictly isolated from normal [wsClients].
+     */
+    suspend fun dangerCall(
+        server: ServerConfig,
+        rootKey: String,
+        path: String,
+        body: JsonObject = JsonObject(emptyMap()),
+        timeoutMs: Long = 30_000L,
+    ): ControlOutcome {
+        if (rootKey.isBlank()) {
+            return ControlOutcome.Failure(appString(R.string.danger_zone_root_key_missing))
+        }
+        return if (server.controlTransport == "ws") {
+            val ws = dangerWsClient(server, rootKey)
+            callOnWsClient(ws, path, body, timeoutMs = timeoutMs)
+        } else {
+            callOverHttp(server, path, body, credentialOverride = rootKey, useCache = false)
+        }
+    }
+
+    @Synchronized
+    private fun dangerWsClient(server: ServerConfig, rootKey: String): WsControlClient {
+        val rootConfig = server.copy(apiKey = rootKey)
+        val existing = dangerWsClients[server.id]
+        if (existing != null && existing.sameEndpoint(rootConfig)) return existing
+        existing?.stop()
+        val client = WsControlClient(rootConfig, publishLogWarnings = false)
+        dangerWsClients[server.id] = client
+        client.start()
+        return client
+    }
+
+    @Synchronized
+    fun closeDangerClients(serverId: String? = null) {
+        if (serverId == null) {
+            dangerWsClients.values.forEach { it.stop() }
+            dangerWsClients.clear()
+        } else {
+            dangerWsClients.remove(serverId)?.stop()
+        }
+    }
+
     /** 获取(或创建并启动)某服务器的 WS 客户端。指纹或加密锁变了就换一条连接。 */
     @Synchronized
     fun eventsClient(server: ServerConfig): WsControlClient {
@@ -293,6 +347,7 @@ object ControlRepository {
     @Synchronized
     fun closeServer(serverId: String) {
         wsClients.remove(serverId)?.stop()
+        dangerWsClients.remove(serverId)?.stop()
         TransportSession.invalidate(serverId)
         LogWarningStore.clear(serverId)
     }
@@ -302,6 +357,8 @@ object ControlRepository {
     fun retainOnly(keepIds: Set<String>) {
         val stale = wsClients.keys.filterNot { it in keepIds }
         stale.forEach { id -> wsClients.remove(id)?.stop() }
+        val staleDanger = dangerWsClients.keys.filterNot { it in keepIds }
+        staleDanger.forEach { id -> dangerWsClients.remove(id)?.stop() }
         LogWarningStore.retainOnly(keepIds)
     }
 
@@ -309,6 +366,8 @@ object ControlRepository {
     fun closeAll() {
         wsClients.values.forEach { it.stop() }
         wsClients.clear()
+        dangerWsClients.values.forEach { it.stop() }
+        dangerWsClients.clear()
         LogWarningStore.reset()
     }
 }

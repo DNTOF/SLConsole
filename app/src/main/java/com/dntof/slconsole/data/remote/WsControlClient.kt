@@ -73,6 +73,7 @@ class WsControlClient(
             val fromHandshake: Boolean = false,
             val code: String? = null,
             val tls: TransportFailure? = null,
+            val errorData: JsonObject? = null,
         ) : CallResult
     }
 
@@ -196,14 +197,20 @@ class WsControlClient(
                             )
                         } else {
                             val dataObj = obj["data"] as? JsonObject
+                            val innerDataObj = dataObj?.get("data") as? JsonObject
                             val errorObj = obj["error"] as? JsonObject
                             val code = (dataObj?.get("code") as? JsonPrimitive)?.content
+                                ?: (innerDataObj?.get("code") as? JsonPrimitive)?.content
                                 ?: (obj["code"] as? JsonPrimitive)?.content
                                 ?: (errorObj?.get("code") as? JsonPrimitive)?.content
+                            val errorMessage = (obj["message"] as? JsonPrimitive)?.content
+                                ?: (dataObj?.get("message") as? JsonPrimitive)?.content
+                                ?: appString(R.string.ws_control_client_call_failed)
                             CallResult.Failure(
-                                message = (obj["message"] as? JsonPrimitive)?.content ?: appString(R.string.ws_control_client_call_failed),
+                                message = errorMessage,
                                 status = (obj["status"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0,
                                 code = code,
+                                errorData = innerDataObj ?: dataObj ?: errorObj,
                             )
                         }
                     )

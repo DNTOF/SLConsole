@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GppMaybe
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Warning
@@ -71,6 +73,7 @@ import com.dntof.slconsole.data.remote.RootKeyValidator
 import com.dntof.slconsole.data.repo.ControlRepository
 import com.dntof.slconsole.security.AppLock
 import com.dntof.slconsole.ui.LocalSnackbarHost
+import com.dntof.slconsole.ui.Routes
 import com.dntof.slconsole.ui.belowTopBar
 import com.dntof.slconsole.ui.bottomChromePadding
 import com.dntof.slconsole.ui.components.AppSurface
@@ -153,9 +156,21 @@ object DangerZoneAuth {
     }
 
     @Synchronized
+    fun isAuthorized(): Boolean = authorizedEntryId != null
+
+    @Synchronized
     fun revoke(entryId: String) {
         if (authorizedEntryId == entryId) {
             authorizedEntryId = null
+            ControlRepository.closeDangerClients()
+        }
+    }
+
+    @Synchronized
+    fun revokeAll() {
+        if (authorizedEntryId != null) {
+            authorizedEntryId = null
+            ControlRepository.closeDangerClients()
         }
     }
 }
@@ -173,13 +188,15 @@ private fun Context.isChangingConfigurations(): Boolean {
 fun DangerZoneScreen(
     entryId: String,
     onExit: () -> Unit,
+    onNavigateTool: (String) -> Unit = {},
+    keepAuthOnDispose: () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     var authorized by remember(entryId) { mutableStateOf(DangerZoneAuth.claimForEntry(entryId)) }
 
     DisposableEffect(entryId) {
         onDispose {
-            if (!context.isChangingConfigurations()) {
+            if (!context.isChangingConfigurations() && !keepAuthOnDispose()) {
                 DangerZoneAuth.revoke(entryId)
             }
         }
@@ -196,7 +213,7 @@ fun DangerZoneScreen(
         return
     }
 
-    DangerZoneContent()
+    DangerZoneContent(onNavigateTool = onNavigateTool)
 }
 
 @Composable
@@ -300,7 +317,9 @@ private fun DangerZoneBiometricGate(
 }
 
 @Composable
-private fun DangerZoneContent() {
+private fun DangerZoneContent(
+    onNavigateTool: (String) -> Unit,
+) {
     val server = rememberActiveServer()
     val snackbar = LocalSnackbarHost.current
     val scope = rememberCoroutineScope()
@@ -397,6 +416,7 @@ private fun DangerZoneContent() {
                     scope.launch {
                         try {
                             ServiceLocator.serverStore.setRootKey(server.id, clean)
+                            ControlRepository.closeDangerClients(server.id)
                             draftKey = ""
                             editingKey = false
                             probeTrigger += 1
@@ -427,7 +447,12 @@ private fun DangerZoneContent() {
             )
         }
         item {
-            DangerToolsPlaceholderCard()
+            val statusData = (probeBundle?.dangerStatus as? ControlRepository.ProbeResult.Success<DangerStatusData>)?.data
+            DangerToolsCard(
+                hasRootKey = !savedRootKeyState.isNullOrBlank(),
+                status = statusData,
+                onNavigateTool = onNavigateTool,
+            )
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
@@ -441,6 +466,7 @@ private fun DangerZoneContent() {
             onConfirm = {
                 scope.launch {
                     ServiceLocator.serverStore.deleteRootKey(server.id)
+                    ControlRepository.closeDangerClients(server.id)
                     draftKey = ""
                     editingKey = false
                     saveError = null
@@ -784,6 +810,10 @@ private fun DangerStatusCard(
             )
             Spacer(Modifier.height(4.dp))
             StatusBoolRow(stringResource(R.string.danger_zone_field_enabled), statusData.enabled, enabledStyle = true)
+            StatusBoolRow(stringResource(R.string.danger_zone_field_recordings_enabled), statusData.recordingsEnabled, enabledStyle = true)
+            StatusBoolRow(stringResource(R.string.danger_zone_field_plugins_enabled), statusData.pluginsEnabled, enabledStyle = true)
+            StatusBoolRow(stringResource(R.string.danger_zone_field_replays_enabled), statusData.replaysEnabled, enabledStyle = true)
+            StatusBoolRow(stringResource(R.string.danger_zone_field_replay_recording_enabled), statusData.replayRecordingEnabled, enabledStyle = true)
             StatusBoolRow(stringResource(R.string.danger_zone_field_files_enabled), statusData.filesEnabled, enabledStyle = true)
             StatusBoolRow(stringResource(R.string.danger_zone_field_terminal_enabled), statusData.terminalEnabled, enabledStyle = true)
             StatusBoolRow(stringResource(R.string.danger_zone_field_native_tls), statusData.nativeTls)
@@ -827,6 +857,41 @@ private fun DangerStatusCard(
                 formatLimitBytes(statusData.limits.bodyBytes),
                 mono = true,
             )
+            if (statusData.limits.recordingChunkBytes > 0L) {
+                KeyValueRow(
+                    stringResource(R.string.danger_zone_limit_recording_chunk),
+                    formatLimitBytes(statusData.limits.recordingChunkBytes),
+                    mono = true,
+                )
+            }
+            if (statusData.limits.pluginMaxBytes > 0L) {
+                KeyValueRow(
+                    stringResource(R.string.danger_zone_limit_plugin_max),
+                    formatLimitBytes(statusData.limits.pluginMaxBytes),
+                    mono = true,
+                )
+            }
+            if (statusData.limits.replayChunkBytes > 0L) {
+                KeyValueRow(
+                    stringResource(R.string.danger_zone_limit_replay_chunk),
+                    formatLimitBytes(statusData.limits.replayChunkBytes),
+                    mono = true,
+                )
+            }
+            if (statusData.limits.replayMaxFrameBytes > 0L) {
+                KeyValueRow(
+                    stringResource(R.string.danger_zone_limit_replay_max_frame_bytes),
+                    formatLimitBytes(statusData.limits.replayMaxFrameBytes),
+                    mono = true,
+                )
+            }
+            if (statusData.limits.replayMaxFrames > 0) {
+                KeyValueRow(
+                    stringResource(R.string.danger_zone_limit_replay_max_frames),
+                    statusData.limits.replayMaxFrames.toString(),
+                    mono = true,
+                )
+            }
         }
     }
 }
@@ -914,12 +979,36 @@ private fun DangerNoticeBox(
 }
 
 @Composable
-private fun DangerToolsPlaceholderCard() {
+private fun DangerToolsCard(
+    hasRootKey: Boolean,
+    status: DangerStatusData?,
+    onNavigateTool: (String) -> Unit,
+) {
+    val gateOk = hasRootKey && status != null && status.enabled && status.nativeTls && status.callerIsRoot
+    val recordingsReady = gateOk && status?.recordingsEnabled == true
+    val recordingsHint = when {
+        !hasRootKey -> stringResource(R.string.danger_zone_tool_needs_root_key)
+        status == null -> stringResource(R.string.danger_zone_tool_waiting_status)
+        !status.enabled -> stringResource(R.string.danger_zone_error_disabled)
+        !status.nativeTls -> stringResource(R.string.danger_zone_error_tls_required)
+        !status.callerIsRoot -> stringResource(R.string.danger_zone_error_root_required)
+        !status.recordingsEnabled -> stringResource(R.string.danger_recordings_disabled_hint)
+        else -> null
+    }
+
     SectionCard(
         title = stringResource(R.string.danger_zone_tools_title),
-        subtitle = stringResource(R.string.danger_zone_tools_subtitle),
+        subtitle = stringResource(R.string.danger_zone_tools_subtitle_active),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DangerToolRow(
+                icon = Icons.Outlined.GraphicEq,
+                title = stringResource(R.string.danger_recordings_title),
+                subtitle = stringResource(R.string.danger_recordings_tool_subtitle),
+                enabled = recordingsReady,
+                disabledHint = recordingsHint,
+                onClick = { onNavigateTool(Routes.DANGER_RECORDINGS) },
+            )
             DisabledDangerToolRow(
                 icon = Icons.Outlined.Folder,
                 title = stringResource(R.string.danger_zone_tool_files_coming_soon),
@@ -929,6 +1018,72 @@ private fun DangerToolsPlaceholderCard() {
                 icon = Icons.Outlined.Terminal,
                 title = stringResource(R.string.danger_zone_tool_terminal_coming_soon),
                 subtitle = stringResource(R.string.danger_zone_tool_terminal_subtitle),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DangerToolRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    disabledHint: String?,
+    onClick: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppSurface(
+            modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.58f),
+            enabled = enabled,
+            onClick = if (enabled) onClick else null,
+            role = GlassRole.Row,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (enabled) {
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    InfoChip(
+                        text = stringResource(R.string.danger_zone_bool_disabled),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (!enabled && !disabledHint.isNullOrBlank()) {
+            Text(
+                disabledHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
     }

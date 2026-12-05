@@ -6,7 +6,11 @@ package com.dntof.slconsole.data.remote
 import com.dntof.slconsole.R
 import com.dntof.slconsole.data.remote.tls.TransportFailure
 import com.dntof.slconsole.data.repo.ControlRepository
+import com.dntof.slconsole.util.Format
 import com.dntof.slconsole.util.appString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** Validates SLDataAPI root API key format (key id "root", prefix "sld_root_"). */
 object RootKeyValidator {
@@ -29,6 +33,9 @@ sealed interface DangerZoneError {
     /** HTTP 404 with code danger_zone_disabled. */
     data object Disabled : DangerZoneError
 
+    /** HTTP 404 with code danger_<feature>_disabled. */
+    data class FeatureDisabled(val code: String) : DangerZoneError
+
     /** HTTP 403 with code danger_zone_tls_required. */
     data object TlsRequired : DangerZoneError
 
@@ -47,25 +54,129 @@ sealed interface DangerZoneError {
     /** Other TLS handshake / downgrade / TOFU failure. */
     data class TlsError(val failure: TransportFailure) : DangerZoneError
 
+    /** Structured SLDataAPI 2.6.4 contract error code (sections 1.2, 2.9, 3.9, 4.10). */
+    data class Coded(
+        val code: String,
+        val status: Int = 0,
+        val detail: String = "",
+        val data: JsonObject? = null,
+    ) : DangerZoneError
+
     /** Any other HTTP / WS / network / parsing error. */
-    data class Other(val message: String, val status: Int = 0, val code: String? = null) : DangerZoneError
+    data class Other(
+        val message: String,
+        val status: Int = 0,
+        val code: String? = null,
+        val data: JsonObject? = null,
+    ) : DangerZoneError
 
     fun userMessage(): String = when (this) {
         Disabled -> appString(R.string.danger_zone_error_disabled)
+        is FeatureDisabled -> when (code) {
+            CODE_RECORDINGS_DISABLED -> appString(R.string.danger_error_recordings_disabled)
+            CODE_PLUGINS_DISABLED -> appString(R.string.danger_error_plugins_disabled)
+            CODE_REPLAYS_DISABLED -> appString(R.string.danger_error_replays_disabled)
+            CODE_FILES_DISABLED -> appString(R.string.danger_error_files_disabled)
+            CODE_TERMINAL_DISABLED -> appString(R.string.danger_error_terminal_disabled)
+            else -> appString(R.string.danger_zone_error_disabled)
+        }
         TlsRequired -> appString(R.string.danger_zone_error_tls_required)
         RootRequired -> appString(R.string.danger_zone_error_root_required)
         UnsupportedPlugin -> appString(R.string.danger_zone_error_unsupported_plugin)
         is Unauthorized -> appString(R.string.danger_zone_error_unauthorized, detail)
         is TlsPinFailed -> appString(R.string.danger_zone_error_tls_pin_failed)
         is TlsError -> failure.message
+        is Coded -> codedMessage(code, detail, data)
         is Other -> message
     }
 
     companion object {
-        const val CODE_DISABLED = "danger_zone_disabled"
+        // Common codes (section 1.2)
+        const val CODE_BAD_REQUEST = "bad_request"
+        const val CODE_INVALID_ARGUMENT = "invalid_argument"
+        const val CODE_UNAUTHORIZED = "unauthorized"
+        const val CODE_AUTH_LOCKED = "auth_locked"
         const val CODE_TLS_REQUIRED = "danger_zone_tls_required"
         const val CODE_ROOT_REQUIRED = "danger_zone_root_required"
+        const val CODE_NOT_FOUND = "not_found"
         const val CODE_TRANSPORT_MISMATCH = "transport_mismatch"
+        const val CODE_DISABLED = "danger_zone_disabled"
+        const val CODE_RECORDINGS_DISABLED = "danger_recordings_disabled"
+        const val CODE_PLUGINS_DISABLED = "danger_plugins_disabled"
+        const val CODE_REPLAYS_DISABLED = "danger_replays_disabled"
+        const val CODE_FILES_DISABLED = "danger_files_disabled"
+        const val CODE_TERMINAL_DISABLED = "danger_terminal_disabled"
+        const val CODE_METHOD_NOT_ALLOWED = "method_not_allowed"
+        const val CODE_CHUNK_TOO_LARGE = "danger_chunk_too_large"
+        const val CODE_PAYLOAD_TOO_LARGE = "payload_too_large"
+        const val CODE_RANGE_NOT_SATISFIABLE = "range_not_satisfiable"
+        const val CODE_HTTP_TLS_REQUIRED = "tls_required"
+        const val CODE_INTERNAL_ERROR = "internal_error"
+
+        // Recording-specific codes (section 2.9)
+        const val CODE_INVALID_RECORDING_ID = "invalid_recording_id"
+        const val CODE_RECORDING_NOT_FOUND = "recording_not_found"
+        const val CODE_RECORDING_SPEAKERS_MISSING = "recording_speakers_missing"
+        const val CODE_RECORDING_FILE_MISSING = "recording_file_missing"
+        const val CODE_RECORDING_TRACK_NOT_FOUND = "recording_track_not_found"
+        const val CODE_RECORDING_NOT_FINALIZED = "recording_not_finalized"
+        const val CODE_RECORDING_MIX_UNAVAILABLE = "recording_mix_unavailable"
+
+        private val FEATURE_DISABLED_CODES = setOf(
+            CODE_RECORDINGS_DISABLED,
+            CODE_PLUGINS_DISABLED,
+            CODE_REPLAYS_DISABLED,
+            CODE_FILES_DISABLED,
+            CODE_TERMINAL_DISABLED,
+        )
+
+        private val KNOWN_CODED_ERRORS = setOf(
+            CODE_BAD_REQUEST,
+            CODE_INVALID_ARGUMENT,
+            CODE_AUTH_LOCKED,
+            CODE_NOT_FOUND,
+            CODE_METHOD_NOT_ALLOWED,
+            CODE_CHUNK_TOO_LARGE,
+            CODE_PAYLOAD_TOO_LARGE,
+            CODE_RANGE_NOT_SATISFIABLE,
+            CODE_HTTP_TLS_REQUIRED,
+            CODE_INTERNAL_ERROR,
+            CODE_INVALID_RECORDING_ID,
+            CODE_RECORDING_NOT_FOUND,
+            CODE_RECORDING_SPEAKERS_MISSING,
+            CODE_RECORDING_FILE_MISSING,
+            CODE_RECORDING_TRACK_NOT_FOUND,
+            CODE_RECORDING_NOT_FINALIZED,
+            CODE_RECORDING_MIX_UNAVAILABLE,
+        )
+
+        private fun codedMessage(code: String, detail: String, data: JsonObject?): String = when (code) {
+            CODE_BAD_REQUEST -> appString(R.string.danger_error_bad_request)
+            CODE_INVALID_ARGUMENT -> appString(R.string.danger_error_invalid_argument)
+            CODE_AUTH_LOCKED -> appString(R.string.danger_error_auth_locked)
+            CODE_NOT_FOUND -> appString(R.string.danger_error_not_found)
+            CODE_METHOD_NOT_ALLOWED -> appString(R.string.danger_error_method_not_allowed)
+            CODE_CHUNK_TOO_LARGE -> {
+                val limit = (data?.get("limit_bytes") as? JsonPrimitive)?.longOrNull
+                if (limit != null && limit > 0L) {
+                    appString(R.string.danger_error_chunk_too_large_limit, Format.bytes(limit))
+                } else {
+                    appString(R.string.danger_error_chunk_too_large)
+                }
+            }
+            CODE_PAYLOAD_TOO_LARGE -> appString(R.string.danger_error_payload_too_large)
+            CODE_RANGE_NOT_SATISFIABLE -> appString(R.string.danger_error_range_not_satisfiable)
+            CODE_HTTP_TLS_REQUIRED -> appString(R.string.danger_error_http_tls_required)
+            CODE_INTERNAL_ERROR -> appString(R.string.danger_error_internal_error)
+            CODE_INVALID_RECORDING_ID -> appString(R.string.danger_error_invalid_recording_id)
+            CODE_RECORDING_NOT_FOUND -> appString(R.string.danger_error_recording_not_found)
+            CODE_RECORDING_SPEAKERS_MISSING -> appString(R.string.danger_error_recording_speakers_missing)
+            CODE_RECORDING_FILE_MISSING -> appString(R.string.danger_error_recording_file_missing)
+            CODE_RECORDING_TRACK_NOT_FOUND -> appString(R.string.danger_error_recording_track_not_found)
+            CODE_RECORDING_NOT_FINALIZED -> appString(R.string.danger_error_recording_not_finalized)
+            CODE_RECORDING_MIX_UNAVAILABLE -> appString(R.string.danger_error_recording_mix_unavailable)
+            else -> detail.ifBlank { code }
+        }
 
         fun from(
             status: Int,
@@ -74,6 +185,7 @@ sealed interface DangerZoneError {
             tls: TransportFailure?,
             transportHint: String? = null,
             fromHandshake: Boolean = false,
+            errorData: JsonObject? = null,
         ): DangerZoneError {
             if (tls != null) {
                 return when (tls) {
@@ -84,17 +196,19 @@ sealed interface DangerZoneError {
                     is TransportFailure.Downgrade,
                     is TransportFailure.TlsRequired,
                     -> TlsError(tls)
-                    is TransportFailure.Other -> Other(tls.message, status, code)
+                    is TransportFailure.Other -> Other(tls.message, status, code, errorData)
                 }
             }
-            when (code) {
-                CODE_DISABLED -> return Disabled
-                CODE_TLS_REQUIRED -> return TlsRequired
-                CODE_ROOT_REQUIRED -> return RootRequired
-                CODE_TRANSPORT_MISMATCH -> return Other(message, status, code)
+            when {
+                code == CODE_DISABLED -> return Disabled
+                code == CODE_TLS_REQUIRED -> return TlsRequired
+                code == CODE_ROOT_REQUIRED -> return RootRequired
+                code == CODE_TRANSPORT_MISMATCH -> return Other(message, status, code, errorData)
+                code != null && code in FEATURE_DISABLED_CODES -> return FeatureDisabled(code)
+                code != null && code in KNOWN_CODED_ERRORS -> return Coded(code, status, message, errorData)
             }
             if (transportHint != null) {
-                return Other(message, status, code)
+                return Other(message, status, code, errorData)
             }
             if (status == 404 && !fromHandshake) {
                 return UnsupportedPlugin
@@ -102,7 +216,22 @@ sealed interface DangerZoneError {
             if (status == 401) {
                 return Unauthorized(message)
             }
-            return Other(message, status, code)
+            if (status == 416) {
+                return Coded(CODE_RANGE_NOT_SATISFIABLE, status, message, errorData)
+            }
+            if (status == 426) {
+                return Coded(CODE_HTTP_TLS_REQUIRED, status, message, errorData)
+            }
+            if (status == 405) {
+                return Coded(CODE_METHOD_NOT_ALLOWED, status, message, errorData)
+            }
+            if (status == 413) {
+                return Coded(CODE_PAYLOAD_TOO_LARGE, status, message, errorData)
+            }
+            if (status >= 500) {
+                return Coded(CODE_INTERNAL_ERROR, status, message, errorData)
+            }
+            return Other(message, status, code, errorData)
         }
 
         fun fromHttpFailure(failure: SlHttpClient.HttpResult.Failure): DangerZoneError = from(
@@ -111,6 +240,7 @@ sealed interface DangerZoneError {
             message = failure.message,
             tls = failure.tls,
             transportHint = failure.transportHint,
+            errorData = failure.errorData,
         )
 
         fun fromControlFailure(failure: ControlRepository.ControlOutcome.Failure): DangerZoneError = from(
@@ -120,6 +250,7 @@ sealed interface DangerZoneError {
             tls = failure.tls,
             transportHint = failure.transportHint,
             fromHandshake = failure.fromHandshake,
+            errorData = failure.errorData,
         )
     }
 }

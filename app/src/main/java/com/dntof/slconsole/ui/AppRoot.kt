@@ -144,6 +144,8 @@ import com.dntof.slconsole.ui.screens.AboutScreen
 import com.dntof.slconsole.ui.screens.AuditScreen
 import com.dntof.slconsole.ui.screens.BansScreen
 import com.dntof.slconsole.ui.screens.ConsoleScreen
+import com.dntof.slconsole.ui.screens.DangerRecordingsScreen
+import com.dntof.slconsole.ui.screens.DangerZoneAuth
 import com.dntof.slconsole.ui.screens.DangerZoneScreen
 import com.dntof.slconsole.ui.screens.DashboardScreen
 import com.dntof.slconsole.ui.screens.EventsScreen
@@ -344,12 +346,16 @@ object Routes {
     const val SETTINGS = "settings"
     const val ABOUT = "about"
     const val DANGER_ZONE = "dangerZone"
+    const val DANGER_RECORDINGS = "dangerRecordings"
     const val SERVER_EDIT = "serverEdit?serverId={serverId}"
 
     fun serverEdit(id: String?): String = "serverEdit?serverId=${id ?: ""}"
 
+    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS)
+    val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
+
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -368,6 +374,7 @@ object Routes {
         SETTINGS to R.string.common_settings,
         ABOUT to R.string.common_about,
         DANGER_ZONE to R.string.common_danger_zone,
+        DANGER_RECORDINGS to R.string.danger_recordings_title,
         SERVER_EDIT to R.string.app_root_edit_server,
     )
 }
@@ -491,6 +498,11 @@ fun AppRoot(startupNotice: String? = null) {
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null && currentRoute !in Routes.DANGER_ROUTES) {
+            DangerZoneAuth.revokeAll()
+        }
+    }
     val isSubRoute = currentRoute in Routes.SUB_ROUTES
     val selectedTab = when {
         TABS.any { it.route == currentRoute } -> currentRoute
@@ -876,6 +888,15 @@ private fun AppNavHost(
             composable(Routes.DANGER_ZONE) { entry ->
                 DangerZoneScreen(
                     entryId = entry.id,
+                    onExit = { navController.popBackStack() },
+                    onNavigateTool = { route -> navController.navigate(route) },
+                    keepAuthOnDispose = {
+                        navController.currentDestination?.route in Routes.DANGER_SUB_ROUTES
+                    },
+                )
+            }
+            composable(Routes.DANGER_RECORDINGS) {
+                DangerRecordingsScreen(
                     onExit = { navController.popBackStack() },
                 )
             }

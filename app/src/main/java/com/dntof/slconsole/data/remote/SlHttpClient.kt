@@ -44,6 +44,7 @@ class SlHttpClient {
             val code: String? = null,
             val transportHint: String? = null,
             val tls: TransportFailure? = null,
+            val errorData: JsonObject? = null,
         ) : HttpResult
     }
 
@@ -179,6 +180,7 @@ class SlHttpClient {
                     status = response.code,
                     code = code,
                     transportHint = if (code == "transport_mismatch") use else null,
+                    errorData = dataObj ?: errorObj,
                 )
             }
             return TlsHttp.Outcome.Done(parsed)
