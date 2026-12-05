@@ -148,6 +148,7 @@ import com.dntof.slconsole.ui.screens.BansScreen
 import com.dntof.slconsole.ui.screens.ConsoleScreen
 import com.dntof.slconsole.ui.screens.DangerPluginsScreen
 import com.dntof.slconsole.ui.screens.DangerRecordingsScreen
+import com.dntof.slconsole.ui.screens.DangerReplaysScreen
 import com.dntof.slconsole.ui.screens.DangerZoneAuth
 import com.dntof.slconsole.ui.screens.DangerZoneScreen
 import com.dntof.slconsole.ui.screens.DashboardScreen
@@ -351,15 +352,16 @@ object Routes {
     const val DANGER_ZONE = "dangerZone"
     const val DANGER_RECORDINGS = "dangerRecordings"
     const val DANGER_PLUGINS = "dangerPlugins"
+    const val DANGER_REPLAYS = "dangerReplays"
     const val SERVER_EDIT = "serverEdit?serverId={serverId}"
 
     fun serverEdit(id: String?): String = "serverEdit?serverId=${id ?: ""}"
 
-    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS, DANGER_PLUGINS)
+    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS)
     val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
 
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -380,6 +382,7 @@ object Routes {
         DANGER_ZONE to R.string.common_danger_zone,
         DANGER_RECORDINGS to R.string.danger_recordings_title,
         DANGER_PLUGINS to R.string.danger_plugins_title,
+        DANGER_REPLAYS to R.string.danger_replays_title,
         SERVER_EDIT to R.string.app_root_edit_server,
     )
 }
@@ -917,6 +920,11 @@ private fun AppNavHost(
             }
             composable(Routes.DANGER_PLUGINS) {
                 DangerPluginsScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_REPLAYS) {
+                DangerReplaysScreen(
                     onExit = { navController.popBackStack() },
                 )
             }

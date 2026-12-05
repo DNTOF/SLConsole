@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
@@ -988,6 +989,7 @@ private fun DangerToolsCard(
     val gateOk = hasRootKey && status != null && status.enabled && status.nativeTls && status.callerIsRoot
     val recordingsReady = gateOk && status.recordingsEnabled
     val pluginsReady = gateOk && status.pluginsEnabled
+    val replaysReady = gateOk && status.replaysEnabled
     fun toolHint(featureEnabled: Boolean, disabledText: String): String? = when {
         !hasRootKey -> appString(R.string.danger_zone_tool_needs_root_key)
         status == null -> appString(R.string.danger_zone_tool_waiting_status)
@@ -999,6 +1001,7 @@ private fun DangerToolsCard(
     }
     val recordingsHint = toolHint(status?.recordingsEnabled == true, stringResource(R.string.danger_recordings_disabled_hint))
     val pluginsHint = toolHint(status?.pluginsEnabled == true, stringResource(R.string.danger_plugins_disabled_hint))
+    val replaysHint = toolHint(status?.replaysEnabled == true, stringResource(R.string.danger_replays_disabled_hint))
 
     SectionCard(
         title = stringResource(R.string.danger_zone_tools_title),
@@ -1020,6 +1023,14 @@ private fun DangerToolsCard(
                 enabled = pluginsReady,
                 disabledHint = pluginsHint,
                 onClick = { onNavigateTool(Routes.DANGER_PLUGINS) },
+            )
+            DangerToolRow(
+                icon = Icons.Outlined.Map,
+                title = stringResource(R.string.danger_replays_title),
+                subtitle = stringResource(R.string.danger_replays_tool_subtitle),
+                enabled = replaysReady,
+                disabledHint = replaysHint,
+                onClick = { onNavigateTool(Routes.DANGER_REPLAYS) },
             )
             DisabledDangerToolRow(
                 icon = Icons.Outlined.Folder,

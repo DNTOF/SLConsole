@@ -137,6 +137,12 @@ sealed interface DangerZoneError {
         const val CODE_PLUGIN_INVALID_NAME = "plugin_invalid_name"
         const val CODE_PLUGIN_TARGET_UNAVAILABLE = "plugin_target_unavailable"
 
+        // Replay-specific codes (section 4.10)
+        const val CODE_INVALID_REPLAY_ID = "invalid_replay_id"
+        const val CODE_REPLAY_NOT_FOUND = "replay_not_found"
+        const val CODE_REPLAY_FILE_MISSING = "replay_file_missing"
+        const val CODE_REPLAY_NOT_FINALIZED = "replay_not_finalized"
+
         private val FEATURE_DISABLED_CODES = setOf(
             CODE_RECORDINGS_DISABLED,
             CODE_PLUGINS_DISABLED,
@@ -176,6 +182,10 @@ sealed interface DangerZoneError {
             CODE_PLUGIN_FRAMEWORK_UNKNOWN,
             CODE_PLUGIN_INVALID_NAME,
             CODE_PLUGIN_TARGET_UNAVAILABLE,
+            CODE_INVALID_REPLAY_ID,
+            CODE_REPLAY_NOT_FOUND,
+            CODE_REPLAY_FILE_MISSING,
+            CODE_REPLAY_NOT_FINALIZED,
         )
 
         fun blockerMessage(code: String): String = codedMessage(code, code, null)
@@ -232,6 +242,10 @@ sealed interface DangerZoneError {
             CODE_PLUGIN_FRAMEWORK_UNKNOWN -> appString(R.string.danger_error_plugin_framework_unknown)
             CODE_PLUGIN_INVALID_NAME -> appString(R.string.danger_error_plugin_invalid_name)
             CODE_PLUGIN_TARGET_UNAVAILABLE -> appString(R.string.danger_error_plugin_target_unavailable)
+            CODE_INVALID_REPLAY_ID -> appString(R.string.danger_error_invalid_replay_id)
+            CODE_REPLAY_NOT_FOUND -> appString(R.string.danger_error_replay_not_found)
+            CODE_REPLAY_FILE_MISSING -> appString(R.string.danger_error_replay_file_missing)
+            CODE_REPLAY_NOT_FINALIZED -> appString(R.string.danger_error_replay_not_finalized)
             else -> detail.ifBlank { code }
         }
 
