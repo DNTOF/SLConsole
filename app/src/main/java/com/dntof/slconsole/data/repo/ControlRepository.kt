@@ -182,7 +182,7 @@ object ControlRepository {
     suspend fun probeDangerZone(server: ServerConfig, rootKey: String): DangerProbeBundle {
         if (rootKey.isBlank()) {
             val missing = ProbeResult.Failure(
-                DangerZoneError.Other(appString(R.string.control_repository_no_api_key_configured_control)),
+                DangerZoneError.Other(appString(R.string.danger_zone_root_key_missing)),
             )
             return DangerProbeBundle(missing, missing)
         }

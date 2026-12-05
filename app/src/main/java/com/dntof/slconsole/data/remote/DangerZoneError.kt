@@ -23,7 +23,7 @@ object RootKeyValidator {
 
 /**
  * Typed error mapping for SLDataAPI 2.6.4 danger-zone and probe endpoints
- * (/control/whoami, /control/danger/status, /control/danger/*).
+ * (/control/whoami, /control/danger/status and every other /control/danger/ endpoint).
  */
 sealed interface DangerZoneError {
     /** HTTP 404 with code danger_zone_disabled. */

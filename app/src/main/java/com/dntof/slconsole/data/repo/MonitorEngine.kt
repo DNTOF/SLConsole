@@ -54,6 +54,10 @@ object MonitorEngine {
     private val _state = MutableStateFlow<MonitorState>(MonitorState.Idle)
     val state: StateFlow<MonitorState> = _state.asStateFlow()
 
+    /** Bumped on every manual refresh so screens can refetch their own data (e.g. log status). */
+    private val _refreshTicks = MutableStateFlow(0)
+    val refreshTicks: StateFlow<Int> = _refreshTicks.asStateFlow()
+
     fun setActive(server: ServerConfig?) {
         job?.cancel()
         currentServer?.id?.let { TransportSession.invalidate(it) }
@@ -73,6 +77,7 @@ object MonitorEngine {
 
     /** 立即重新拉取一次(重启轮询循环)。 */
     fun refreshNow() {
+        _refreshTicks.value = _refreshTicks.value + 1
         currentServer?.let { setActive(it) }
     }
 
