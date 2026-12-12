@@ -1257,4 +1257,14 @@
     <string name="hitbox_empty_body">回合开始时枪械命中会清零。出现第一次命中前，分区保持中性颜色。</string>
     <string name="hitbox_no_server">请先添加服务器，再查看命中部位。</string>
     <string name="hitbox_parse_failed">无法读取命中统计响应。</string>
+    <string name="overview_needs_api_key">这些控制需要先在服务器里保存 API Key。没有 Key 时按钮保持关闭。Key 权限不够时，仍会显示服务器自己的拒绝原因。</string>
+    <string name="overview_stop_warhead">停止核弹</string>
+    <string name="overview_prompt_subtitle">经控制接口发送，最多 500 个字符。</string>
+    <string name="all_controls_title">全部控制</string>
+    <string name="all_controls_subtitle">回合、核弹、广播、设施、插件和危险区工具。控制台仍在自己的标签页。</string>
+    <string name="all_controls_facility_subtitle">灯光、门锁和电梯</string>
+    <string name="all_controls_danger_subtitle">录音、回放、无沙箱文件和远程终端</string>
+    <string name="all_controls_console_subtitle">原始服务器控制台，和这些控制分开</string>
+    <string name="all_controls_group_open">打开控制页面</string>
+    <string name="all_controls_group_operate">在这台服务器上执行</string>
 </resources>

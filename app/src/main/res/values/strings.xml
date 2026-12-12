@@ -1269,4 +1269,14 @@
     <string name="hitbox_empty_body">Firearm hits reset when the round starts. Zones stay neutral until the first hit.</string>
     <string name="hitbox_no_server">Add a server before loading hitbox stats.</string>
     <string name="hitbox_parse_failed">The hitbox stats response could not be read.</string>
+    <string name="overview_needs_api_key">These controls need an API key on this server. Commands stay off until one is saved. A key that lacks a permission still gets the server\'s own refusal.</string>
+    <string name="overview_stop_warhead">Stop warhead</string>
+    <string name="overview_prompt_subtitle">Sent through the control API. Up to 500 characters.</string>
+    <string name="all_controls_title">All controls</string>
+    <string name="all_controls_subtitle">Round, warhead, broadcast, facility, plugins, and danger-zone tools. The console stays on its own tab.</string>
+    <string name="all_controls_facility_subtitle">Lights, door lockdown, and elevators</string>
+    <string name="all_controls_danger_subtitle">Recordings, replays, unjailed files, and the remote terminal</string>
+    <string name="all_controls_console_subtitle">Raw server console, separate from these controls</string>
+    <string name="all_controls_group_open">Open a control screen</string>
+    <string name="all_controls_group_operate">Run on this server</string>
 </resources>

@@ -163,6 +163,7 @@ import com.dntof.slconsole.ui.screens.OnboardingScreen
 import com.dntof.slconsole.ui.screens.AppLockGate
 import com.dntof.slconsole.security.AppLock
 import com.dntof.slconsole.security.SecureScreenshotEffect
+import com.dntof.slconsole.ui.screens.AllControlsScreen
 import com.dntof.slconsole.ui.screens.HitboxStatsScreen
 import com.dntof.slconsole.ui.screens.PlayersScreen
 import com.dntof.slconsole.ui.screens.PluginsScreen
@@ -360,6 +361,7 @@ object Routes {
     const val SERVERS = "servers"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val ALL_CONTROLS = "allControls"
     const val DANGER_ZONE = "dangerZone"
     const val DANGER_RECORDINGS = "dangerRecordings"
     const val DANGER_PLUGINS = "dangerPlugins"
@@ -374,7 +376,7 @@ object Routes {
     val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
 
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, HITBOX, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, HITBOX, ALL_CONTROLS, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -393,6 +395,7 @@ object Routes {
         SETTINGS to R.string.common_settings,
         ABOUT to R.string.common_about,
         HITBOX to R.string.hitbox_title,
+        ALL_CONTROLS to R.string.all_controls_title,
         DANGER_ZONE to R.string.common_danger_zone,
         DANGER_RECORDINGS to R.string.danger_recordings_title,
         DANGER_PLUGINS to R.string.danger_plugins_title,
@@ -539,6 +542,7 @@ fun AppRoot(startupNotice: String? = null) {
     val isSubRoute = currentRoute in Routes.SUB_ROUTES
     val selectedTab = when {
         TABS.any { it.route == currentRoute } -> currentRoute
+        currentRoute == Routes.ALL_CONTROLS -> Routes.DASHBOARD
         isSubRoute -> Routes.MORE
         else -> currentRoute
     }
@@ -862,7 +866,7 @@ private fun AppNavHost(
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onOpenPlayers = { navController.navigateTab(Routes.PLAYERS) },
-                    onOpenControl = { navController.navigateTab(Routes.CONSOLE) },
+                    onOpenControl = { navController.navigate(Routes.ALL_CONTROLS) },
                     onAddServer = { navController.navigate(Routes.serverEdit(null)) },
                     onNavigate = { route ->
                         val tab = route == Routes.DASHBOARD || route == Routes.PLAYERS ||
@@ -943,6 +947,16 @@ private fun AppNavHost(
                 )
             }
             composable(Routes.ABOUT) { AboutScreen() }
+            composable(Routes.ALL_CONTROLS) {
+                AllControlsScreen(
+                    onNavigate = { route ->
+                        val tab = route == Routes.DASHBOARD || route == Routes.PLAYERS ||
+                            route == Routes.CONSOLE || route == Routes.MAPS || route == Routes.MORE
+                        if (tab) navController.navigateTab(route) else navController.navigate(route)
+                    },
+                    onOpenConsole = { navController.navigateTab(Routes.CONSOLE) },
+                )
+            }
             composable(Routes.DANGER_ZONE) { entry ->
                 DangerZoneScreen(
                     entryId = entry.id,

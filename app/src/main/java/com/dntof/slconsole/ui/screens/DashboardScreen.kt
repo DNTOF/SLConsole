@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Groups
@@ -85,18 +84,23 @@ import com.dntof.slconsole.ui.components.InfoChip
 import com.dntof.slconsole.ui.components.PromptDialog
 import com.dntof.slconsole.ui.components.ShortcutTile
 import com.dntof.slconsole.ui.components.PromptField
+import com.dntof.slconsole.ui.components.ButtonLabel
 import com.dntof.slconsole.ui.components.SectionCard
 import com.dntof.slconsole.ui.components.StatusDot
 import com.dntof.slconsole.ui.components.TeamBar
 import com.dntof.slconsole.ui.components.UiColors
 import com.dntof.slconsole.ui.components.showOutcome
 import com.dntof.slconsole.ui.components.teamColor
+import com.dntof.slconsole.ui.overview.OverviewAction
+import com.dntof.slconsole.ui.overview.OverviewActionId
+import com.dntof.slconsole.ui.overview.OverviewActions
+import com.dntof.slconsole.ui.overview.OverviewAvailability
+import com.dntof.slconsole.ui.overview.OverviewTarget
 import com.dntof.slconsole.ui.rememberActiveServer
 import com.dntof.slconsole.util.Format
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.dntof.slconsole.R
@@ -237,10 +241,11 @@ private fun DashboardContent(
         }
     }
 
-    var showBroadcast by remember { mutableStateOf(false) }
-    var showRestart by remember { mutableStateOf(false) }
+    var showPrompt by remember { mutableStateOf<OverviewAction?>(null) }
+    var showConfirm by remember { mutableStateOf<OverviewAction?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHost.current
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -261,24 +266,24 @@ private fun DashboardContent(
                 TeamBar(stringResource(R.string.dashboard_spectators), data.spectatorCount, data.playersCount, teamColor("观众"))
             }
         }
-        if (server?.hasControl == true) {
-            item {
-                SectionCard(
-                    stringResource(R.string.dashboard_quick_actions),
-                    actions = { TextButton(onClick = onOpenControl) { Text(stringResource(R.string.dashboard_all_controls)) } },
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { showBroadcast = true }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.Campaign, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.common_broadcast))
-                        }
-                        OutlinedButton(onClick = { showRestart = true }, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.common_restart_round))
-                        }
+        item {
+            QuickActionsCard(
+                hasApiKey = server?.hasControl == true,
+                onOpenAllControls = onOpenControl,
+                onAction = { action ->
+                    if (!action.canInvoke) {
+                        scope.launch { snackbar.showSnackbar(appString(R.string.overview_needs_api_key)) }
+                    } else when (val target = action.target) {
+                        is OverviewTarget.Navigate -> onNavigate(target.route)
+                        OverviewTarget.DangerZone -> DangerZoneAuth.requestEntry(
+                            context = context,
+                            onGranted = { onNavigate(Routes.DANGER_ZONE) },
+                            onBlocked = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                        )
+                        is OverviewTarget.Control -> if (action.confirms) showConfirm = action else showPrompt = action
                     }
-                }
-            }
+                },
+            )
         }
         if (data.players.isNotEmpty()) {
             item {
@@ -338,56 +343,146 @@ private fun DashboardContent(
         item { Spacer(Modifier.height(32.dp)) }
     }
 
-    if (showBroadcast) {
-        PromptDialog(
-            title = stringResource(R.string.common_broadcast),
-            subtitle = stringResource(R.string.dashboard_shown_center_every_players_screen),
-            confirmLabel = stringResource(R.string.common_send),
-            fields = listOf(
+    showPrompt?.let { action ->
+        val fields = when (action.id) {
+            OverviewActionId.BROADCAST -> listOf(
                 PromptField("message", stringResource(R.string.common_broadcast_message)),
                 PromptField("duration", stringResource(R.string.common_seconds_display_1_60), initial = "5", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+            OverviewActionId.CASSIE -> listOf(
+                PromptField("message", stringResource(R.string.remote_announcement_text_english)),
+                PromptField("translation", stringResource(R.string.remote_subtitle_translation_optional)),
+            )
+            else -> listOf(PromptField("message", stringResource(R.string.remote_admin_chat_message)))
+        }
+        PromptDialog(
+            title = stringResource(action.label),
+            subtitle = stringResource(
+                if (action.id == OverviewActionId.BROADCAST) R.string.dashboard_shown_center_every_players_screen
+                else R.string.overview_prompt_subtitle,
             ),
+            confirmLabel = stringResource(R.string.common_send),
+            fields = fields,
             onConfirm = { values ->
                 val message = values["message"].orEmpty().trim()
                 if (message.isEmpty()) {
                     scope.launch { snackbar.showSnackbar(appString(R.string.dashboard_broadcast_empty_not_sent)) }
                 } else {
-                    scope.launch {
-                        val outcome = ControlRepository.call(
-                            server!!,
-                            "/control/broadcast",
-                            buildJsonObject {
-                                put("message", message)
-                                put("duration_seconds", values["duration"]?.toFloatOrNull() ?: 5f)
-                                put("clear_previous", false)
-                            },
-                        )
-                        snackbar.showOutcome(outcome, appString(R.string.common_broadcast_sent))
+                    val target = server
+                    val body = OverviewActions.commandPayload(
+                        action,
+                        message = message,
+                        durationSeconds = values["duration"]?.toFloatOrNull() ?: 5f,
+                        translation = values["translation"].orEmpty().trim(),
+                    )
+                    if (target != null && body != null) {
+                        val path = (action.target as OverviewTarget.Control).path
+                        scope.launch {
+                            snackbar.showOutcome(
+                                ControlRepository.call(target, path, body),
+                                appString(successText(action.id)),
+                            )
+                        }
                     }
                 }
             },
-            onDismiss = { showBroadcast = false },
+            onDismiss = { showPrompt = null },
         )
     }
-    if (showRestart) {
+    showConfirm?.let { action ->
+        val body = OverviewActions.commandPayload(action)
+        val path = (action.target as? OverviewTarget.Control)?.path
         com.dntof.slconsole.ui.components.ConfirmDialog(
-            title = stringResource(R.string.dashboard_restart_current_round),
-            text = stringResource(R.string.dashboard_all_players_will_moved_back),
-            confirmLabel = stringResource(R.string.dashboard_restart),
-            danger = true,
+            title = stringResource(confirmTitle(action.id)),
+            text = when (action.id) {
+                OverviewActionId.ROUND_RESTART -> stringResource(R.string.dashboard_all_players_will_moved_back)
+                OverviewActionId.WARHEAD_DETONATE -> stringResource(R.string.remote_warhead_will_detonate_immediately_cant)
+                else -> null
+            },
+            confirmLabel = stringResource(action.label),
+            danger = action.danger,
             onConfirm = {
-                scope.launch {
-                    val outcome = ControlRepository.call(
-                        server!!,
-                        "/control/round",
-                        buildJsonObject { put("action", "restart") },
-                    )
-                    snackbar.showOutcome(outcome, appString(R.string.dashboard_round_restarted))
+                val target = server
+                if (target != null && body != null && path != null) {
+                    scope.launch {
+                        snackbar.showOutcome(
+                            ControlRepository.call(target, path, body),
+                            appString(successText(action.id)),
+                        )
+                    }
                 }
             },
-            onDismiss = { showRestart = false },
+            onDismiss = { showConfirm = null },
         )
     }
+}
+
+@Composable
+private fun QuickActionsCard(
+    hasApiKey: Boolean,
+    onOpenAllControls: () -> Unit,
+    onAction: (OverviewAction) -> Unit,
+) {
+    val actions = OverviewActions.catalog(hasApiKey)
+    SectionCard(
+        title = stringResource(R.string.dashboard_quick_actions),
+        actions = {
+            TextButton(onClick = onOpenAllControls) {
+                Text(stringResource(R.string.dashboard_all_controls))
+            }
+        },
+    ) {
+        if (actions.any { it.availability == OverviewAvailability.NeedsApiKey }) {
+            Text(
+                stringResource(R.string.overview_needs_api_key),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        actions.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { action ->
+                    if (action.id == OverviewActionId.WARHEAD_DETONATE) {
+                        Button(
+                            onClick = { onAction(action) },
+                            enabled = action.canInvoke,
+                            modifier = Modifier.weight(1f),
+                        ) { ButtonLabel(stringResource(action.label)) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onAction(action) },
+                            enabled = action.canInvoke,
+                            modifier = Modifier.weight(1f),
+                        ) { ButtonLabel(stringResource(action.label)) }
+                    }
+                }
+                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun confirmTitle(id: OverviewActionId): Int = when (id) {
+    OverviewActionId.ROUND_START -> R.string.remote_round_start_title
+    OverviewActionId.ROUND_END -> R.string.remote_round_end_title
+    OverviewActionId.ROUND_RESTART -> R.string.dashboard_restart_current_round
+    OverviewActionId.WARHEAD_START -> R.string.remote_warhead_start_title
+    OverviewActionId.WARHEAD_STOP -> R.string.remote_warhead_stop_title
+    OverviewActionId.WARHEAD_DETONATE -> R.string.remote_warhead_detonate_title
+    else -> R.string.dashboard_quick_actions
+}
+
+@StringRes
+private fun successText(id: OverviewActionId): Int = when (id) {
+    OverviewActionId.BROADCAST -> R.string.common_broadcast_sent
+    OverviewActionId.STAFF_CHAT -> R.string.remote_sent_admin_chat
+    OverviewActionId.CASSIE -> R.string.remote_cassie_announcement_sent
+    OverviewActionId.ROUND_START -> R.string.remote_round_started
+    OverviewActionId.ROUND_END -> R.string.remote_round_ended
+    OverviewActionId.ROUND_RESTART -> R.string.dashboard_round_restarted
+    else -> R.string.remote_warhead_command_executed
 }
 
 @Composable
