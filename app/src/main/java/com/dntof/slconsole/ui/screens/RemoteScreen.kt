@@ -59,7 +59,19 @@ fun RemoteScreen() {
         EmptyState(Icons.Outlined.Terminal, stringResource(R.string.common_no_server_selected), stringResource(R.string.common_add_select_server_top_bar))
         return
     }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp).withBottomChrome(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { RemoteControlColumn() }
+    }
+}
 
+/** Broadcast, admin chat, CASSIE, round, and warhead forms. Shared by Remote and All Controls. */
+@Composable
+fun RemoteControlColumn() {
+    val server = rememberActiveServer() ?: return
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHost.current
 
@@ -85,13 +97,8 @@ fun RemoteScreen() {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp).withBottomChrome(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            SectionCard(stringResource(R.string.common_broadcast), subtitle = stringResource(R.string.remote_shown_center_every_players_screen)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(stringResource(R.string.common_broadcast), subtitle = stringResource(R.string.remote_shown_center_every_players_screen)) {
                 OutlinedTextField(
                     value = broadcastText,
                     onValueChange = { if (it.length <= 500) broadcastText = it },
@@ -127,10 +134,8 @@ fun RemoteScreen() {
                         )
                     },
                 ) { Text(stringResource(R.string.remote_send_broadcast)) }
-            }
         }
-        item {
-            SectionCard(stringResource(R.string.remote_admin_chat), subtitle = stringResource(R.string.remote_only_visible_players_adminchat_permission)) {
+        SectionCard(stringResource(R.string.remote_admin_chat), subtitle = stringResource(R.string.remote_only_visible_players_adminchat_permission)) {
                 OutlinedTextField(
                     value = staffText,
                     onValueChange = { if (it.length <= 500) staffText = it },
@@ -155,10 +160,8 @@ fun RemoteScreen() {
                         )
                     },
                 ) { Text(stringResource(R.string.remote_send_admin_chat)) }
-            }
         }
-        item {
-            SectionCard(stringResource(R.string.remote_cassie_announcement), subtitle = stringResource(R.string.remote_announcements_use_uppercase_english_words)) {
+        SectionCard(stringResource(R.string.remote_cassie_announcement), subtitle = stringResource(R.string.remote_announcements_use_uppercase_english_words)) {
                 OutlinedTextField(
                     value = cassieText,
                     onValueChange = { if (it.length <= 500) cassieText = it },
@@ -196,10 +199,8 @@ fun RemoteScreen() {
                         )
                     },
                 ) { Text(stringResource(R.string.remote_send_cassie)) }
-            }
         }
-        item {
-            SectionCard(stringResource(R.string.remote_round_warhead), subtitle = stringResource(R.string.remote_dangerous_actions_require_confirmation)) {
+        SectionCard(stringResource(R.string.remote_round_warhead), subtitle = stringResource(R.string.remote_dangerous_actions_require_confirmation)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { pendingRound = "restart" }, modifier = Modifier.weight(1f)) { ButtonLabel(stringResource(R.string.common_restart_round)) }
                     OutlinedButton(onClick = { pendingRound = "end" }, modifier = Modifier.weight(1f)) { ButtonLabel(stringResource(R.string.remote_end_round)) }
@@ -211,7 +212,6 @@ fun RemoteScreen() {
                     OutlinedButton(onClick = { pendingWarhead = "stop" }, modifier = Modifier.weight(1f)) { ButtonLabel(stringResource(R.string.common_stop)) }
                     Button(onClick = { pendingWarhead = "detonate" }, modifier = Modifier.weight(1f)) { ButtonLabel(stringResource(R.string.remote_detonate)) }
                 }
-            }
         }
     }
 

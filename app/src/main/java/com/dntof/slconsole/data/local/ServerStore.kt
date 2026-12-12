@@ -24,6 +24,9 @@ class ServerStore(private val context: Context) {
     private object Keys {
         val SERVERS = stringPreferencesKey("servers_json")
         val ACTIVE = stringPreferencesKey("active_id")
+
+        /** Danger-zone root keys, one per server id, stored apart from ServerConfig.apiKey. */
+        val ROOT_KEYS = stringPreferencesKey("root_keys_json")
     }
 
     val serversFlow: Flow<List<ServerConfig>> = context.serverDataStore.data.map { prefs ->
@@ -47,6 +50,8 @@ class ServerStore(private val context: Context) {
             val list = prefs[Keys.SERVERS]?.let { decodeServers(it) } ?: emptyList()
             val remaining = list.filterNot { it.id == id }
             prefs[Keys.SERVERS] = encodeServers(remaining)
+            val rootKeys = decodeRootKeyMap(prefs[Keys.ROOT_KEYS])
+            if (id in rootKeys) prefs[Keys.ROOT_KEYS] = encodeRootKeyMap(rootKeys - id)
             if (prefs[Keys.ACTIVE] == id) {
                 val nextActive = remaining.firstOrNull()?.id
                 if (nextActive == null) prefs.remove(Keys.ACTIVE) else prefs[Keys.ACTIVE] = nextActive
@@ -81,6 +86,44 @@ class ServerStore(private val context: Context) {
             prefs[Keys.SERVERS] = encodeServers(updated)
         }
     }
+
+    /**
+     * Danger-zone root key for one server (decrypted, "" when none). Kept out of [ServerConfig]
+     * so the root key is never sent by normal control requests.
+     */
+    fun rootKeyFlow(serverId: String): Flow<String> = context.serverDataStore.data.map { prefs ->
+        decodeRootKeyMap(prefs[Keys.ROOT_KEYS])[serverId]
+            ?.let { CryptoBox.decrypt(it) }
+            ?.filter { c -> c.code in 32..126 }
+            ?.trim()
+            .orEmpty()
+    }
+
+    /** Encrypts with the same CryptoBox as normal API keys. Throws if encryption fails. */
+    suspend fun setRootKey(serverId: String, rootKey: String) {
+        val clean = rootKey.filter { it.code in 32..126 }.trim()
+        val encrypted = CryptoBox.encrypt(clean)
+        context.serverDataStore.edit { prefs ->
+            val map = decodeRootKeyMap(prefs[Keys.ROOT_KEYS])
+            prefs[Keys.ROOT_KEYS] = encodeRootKeyMap(
+                if (encrypted.isBlank()) map - serverId else map + (serverId to encrypted),
+            )
+        }
+    }
+
+    suspend fun deleteRootKey(serverId: String) {
+        context.serverDataStore.edit { prefs ->
+            val map = decodeRootKeyMap(prefs[Keys.ROOT_KEYS])
+            if (serverId in map) prefs[Keys.ROOT_KEYS] = encodeRootKeyMap(map - serverId)
+        }
+    }
+
+    private fun decodeRootKeyMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { AppJson.json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeRootKeyMap(map: Map<String, String>): String = AppJson.json.encodeToString(map)
 
     private fun encodeServers(list: List<ServerConfig>): String {
         val stored = list.map {

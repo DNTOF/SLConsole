@@ -41,8 +41,10 @@ class SlHttpClient {
         data class Failure(
             val message: String,
             val status: Int = 0,
+            val code: String? = null,
             val transportHint: String? = null,
             val tls: TransportFailure? = null,
+            val errorData: JsonObject? = null,
         ) : HttpResult
     }
 
@@ -71,8 +73,46 @@ class SlHttpClient {
         data class Failure(val message: String) : RawHttpResult
     }
 
-    suspend fun postControl(config: ServerConfig, path: String, body: JsonObject): HttpResult =
-        execute(config, path, body = body.toString(), credential = config.apiKey, useCache = true)
+    suspend fun postControl(
+        config: ServerConfig,
+        path: String,
+        body: JsonObject,
+        credentialOverride: String? = null,
+        useCache: Boolean = true,
+    ): HttpResult = execute(
+        config = config,
+        path = path,
+        body = body.toString(),
+        credential = credentialOverride ?: config.apiKey,
+        useCache = useCache,
+    )
+
+    suspend fun postLogsStatus(config: ServerConfig): HttpResult =
+        postControl(config, "/control/logs/status", JsonObject(emptyMap()))
+
+    suspend fun postWhoami(
+        config: ServerConfig,
+        apiKey: String = config.apiKey,
+        useCache: Boolean = true,
+    ): HttpResult = postControl(
+        config = config,
+        path = "/control/whoami",
+        body = JsonObject(emptyMap()),
+        credentialOverride = apiKey,
+        useCache = useCache,
+    )
+
+    suspend fun postDangerStatus(
+        config: ServerConfig,
+        apiKey: String = config.apiKey,
+        useCache: Boolean = true,
+    ): HttpResult = postControl(
+        config = config,
+        path = "/control/danger/status",
+        body = JsonObject(emptyMap()),
+        credentialOverride = apiKey,
+        useCache = useCache,
+    )
 
     private suspend fun execute(
         config: ServerConfig,
@@ -123,7 +163,10 @@ class SlHttpClient {
                 HttpResult.Success(obj ?: buildJsonObject { put("success", true) }, encrypted = secure)
             } else {
                 val dataObj = obj?.get("data") as? JsonObject
+                val errorObj = obj?.get("error") as? JsonObject
                 val code = dataObj?.get("code").textOrNull()
+                    ?: obj?.get("code").textOrNull()
+                    ?: errorObj?.get("code").textOrNull()
                 val use = dataObj?.get("use").textOrNull()
                 HttpResult.Failure(
                     message = obj?.get("message").textOrNull()
@@ -135,7 +178,9 @@ class SlHttpClient {
                             else -> "HTTP ${response.code}"
                         },
                     status = response.code,
+                    code = code,
                     transportHint = if (code == "transport_mismatch") use else null,
+                    errorData = dataObj ?: errorObj,
                 )
             }
             return TlsHttp.Outcome.Done(parsed)

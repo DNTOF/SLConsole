@@ -58,6 +58,7 @@ fun AuditScreen() {
     val server = rememberActiveServer()
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<AuditEntry>?>(null) }
+    var auditScope by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun load() {
@@ -70,9 +71,11 @@ fun AuditScreen() {
             )
             when (outcome) {
                 is ControlRepository.ControlOutcome.Success -> {
-                    entries = outcome.data?.let {
+                    val parsed = outcome.data?.let {
                         runCatching { AppJson.json.decodeFromJsonElement(AuditListData.serializer(), it) }.getOrNull()
-                    }?.entries ?: emptyList()
+                    }
+                    entries = parsed?.entries ?: emptyList()
+                    auditScope = parsed?.scope
                     error = null
                 }
                 is ControlRepository.ControlOutcome.Failure -> error = outcome.message
@@ -80,7 +83,12 @@ fun AuditScreen() {
         }
     }
 
-    LaunchedEffect(server?.id) { load() }
+    LaunchedEffect(server?.id) {
+        entries = null
+        auditScope = null
+        error = null
+        load()
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().clarityMask(),
@@ -96,6 +104,18 @@ fun AuditScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val scopeHintRes = when (auditScope?.lowercase()) {
+                        "self" -> R.string.audit_scope_self
+                        "all" -> R.string.audit_scope_all
+                        else -> null
+                    }
+                    scopeHintRes?.let { resId ->
+                        Text(
+                            stringResource(resId),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 TextButton(onClick = { load() }) { Text(stringResource(R.string.common_refresh)) }
             }
@@ -124,7 +144,7 @@ fun AuditScreen() {
         } else {
                 items(list.size) { index ->
                     val entry = list[index]
-                    var expanded by remember(entry.time) { mutableStateOf(false) }
+                    var expanded by remember(index, entry.time, entry.endpoint) { mutableStateOf(false) }
                     AppSurface(
                         Modifier.fillMaxWidth(),
                         onClick = { expanded = !expanded },
@@ -154,6 +174,9 @@ fun AuditScreen() {
                             }
                             Spacer(Modifier.height(4.dp))
                             KeyValueRow(stringResource(R.string.audit_actor), entry.actor ?: "-", mono = true)
+                            entry.ip?.takeIf { it.isNotBlank() }?.let { ip ->
+                                KeyValueRow(stringResource(R.string.audit_ip), ip, mono = true)
+                            }
                             entry.message?.takeIf { it.isNotBlank() }?.let {
                                 KeyValueRow(stringResource(R.string.audit_result), it, mono = true)
                             }

@@ -120,6 +120,7 @@ import com.microsoft.clarity.modifiers.clarityMask
 import com.dntof.slconsole.data.local.GlassGuard
 import com.dntof.slconsole.data.local.SignatureCheck
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.remote.ServerRestartStore
 import com.dntof.slconsole.data.repo.ControlRepository
 import com.dntof.slconsole.data.repo.MonitorEngine
 import com.dntof.slconsole.data.update.UpdateLinks
@@ -131,6 +132,7 @@ import com.dntof.slconsole.ui.components.LocalAppLayout
 import com.dntof.slconsole.ui.components.LocalChromeBackdrop
 import com.dntof.slconsole.ui.components.LocalLiquidGlass
 import com.dntof.slconsole.ui.components.LocalOrbBackdrop
+import com.dntof.slconsole.ui.components.RestartScheduledBanner
 import com.dntof.slconsole.ui.components.StatusDot
 import com.dntof.slconsole.ui.components.TlsPromptHost
 import com.dntof.slconsole.ui.components.TlsStatusBanner
@@ -144,6 +146,13 @@ import com.dntof.slconsole.ui.screens.AboutScreen
 import com.dntof.slconsole.ui.screens.AuditScreen
 import com.dntof.slconsole.ui.screens.BansScreen
 import com.dntof.slconsole.ui.screens.ConsoleScreen
+import com.dntof.slconsole.ui.screens.DangerFilesScreen
+import com.dntof.slconsole.ui.screens.DangerPluginsScreen
+import com.dntof.slconsole.ui.screens.DangerRecordingsScreen
+import com.dntof.slconsole.ui.screens.DangerReplaysScreen
+import com.dntof.slconsole.ui.screens.DangerTerminalScreen
+import com.dntof.slconsole.ui.screens.DangerZoneAuth
+import com.dntof.slconsole.ui.screens.DangerZoneScreen
 import com.dntof.slconsole.ui.screens.DashboardScreen
 import com.dntof.slconsole.ui.screens.EventsScreen
 import com.dntof.slconsole.ui.screens.FilesScreen
@@ -153,6 +162,9 @@ import com.dntof.slconsole.ui.screens.MoreScreen
 import com.dntof.slconsole.ui.screens.OnboardingScreen
 import com.dntof.slconsole.ui.screens.AppLockGate
 import com.dntof.slconsole.security.AppLock
+import com.dntof.slconsole.security.SecureScreenshotEffect
+import com.dntof.slconsole.ui.screens.AllControlsScreen
+import com.dntof.slconsole.ui.screens.HitboxStatsScreen
 import com.dntof.slconsole.ui.screens.PlayersScreen
 import com.dntof.slconsole.ui.screens.PluginsScreen
 import com.dntof.slconsole.ui.screens.RemoteScreen
@@ -323,6 +335,13 @@ fun Modifier.keepAboveIme(): Modifier {
 object Routes {
     const val DASHBOARD = "dashboard"
     const val PLAYERS = "players"
+    const val HITBOX = "hitbox?playerId={playerId}&userId={userId}"
+
+    fun hitbox(playerId: Int? = null, userId: String? = null): String {
+        val pid = playerId?.toString().orEmpty()
+        val uid = android.net.Uri.encode(userId.orEmpty())
+        return "hitbox?playerId=$pid&userId=$uid"
+    }
     const val CONSOLE = "console"
     const val REMOTE = "remote"
     const val EVENTS = "events"
@@ -342,12 +361,22 @@ object Routes {
     const val SERVERS = "servers"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val ALL_CONTROLS = "allControls"
+    const val DANGER_ZONE = "dangerZone"
+    const val DANGER_RECORDINGS = "dangerRecordings"
+    const val DANGER_PLUGINS = "dangerPlugins"
+    const val DANGER_REPLAYS = "dangerReplays"
+    const val DANGER_FILES = "dangerFiles"
+    const val DANGER_TERMINAL = "dangerTerminal"
     const val SERVER_EDIT = "serverEdit?serverId={serverId}"
 
     fun serverEdit(id: String?): String = "serverEdit?serverId=${id ?: ""}"
 
+    val DANGER_SUB_ROUTES = setOf(DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL)
+    val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
+
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, HITBOX, ALL_CONTROLS, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -365,6 +394,14 @@ object Routes {
         SERVERS to R.string.common_servers,
         SETTINGS to R.string.common_settings,
         ABOUT to R.string.common_about,
+        HITBOX to R.string.hitbox_title,
+        ALL_CONTROLS to R.string.all_controls_title,
+        DANGER_ZONE to R.string.common_danger_zone,
+        DANGER_RECORDINGS to R.string.danger_recordings_title,
+        DANGER_PLUGINS to R.string.danger_plugins_title,
+        DANGER_REPLAYS to R.string.danger_replays_title,
+        DANGER_FILES to R.string.danger_files_title,
+        DANGER_TERMINAL to R.string.danger_terminal_title,
         SERVER_EDIT to R.string.app_root_edit_server,
     )
 }
@@ -473,6 +510,15 @@ fun AppRoot(startupNotice: String? = null) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val restartNotices by ServerRestartStore.notices.collectAsState()
+    val activeRestartNotice = activeServer?.id?.let { restartNotices[it] }
+    LaunchedEffect(activeRestartNotice?.id) {
+        val notice = activeRestartNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            com.dntof.slconsole.util.appString(R.string.danger_plugins_restart_banner_title, notice.data.inSeconds),
+            withDismissAction = true,
+        )
+    }
     LaunchedEffect(startupNotice) {
         if (!startupNotice.isNullOrBlank()) snackbarHostState.showSnackbar(startupNotice)
     }
@@ -488,9 +534,15 @@ fun AppRoot(startupNotice: String? = null) {
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null && currentRoute !in Routes.DANGER_ROUTES) {
+            DangerZoneAuth.revokeAll()
+        }
+    }
     val isSubRoute = currentRoute in Routes.SUB_ROUTES
     val selectedTab = when {
         TABS.any { it.route == currentRoute } -> currentRoute
+        currentRoute == Routes.ALL_CONTROLS -> Routes.DASHBOARD
         isSubRoute -> Routes.MORE
         else -> currentRoute
     }
@@ -574,7 +626,10 @@ fun AppRoot(startupNotice: String? = null) {
 private fun UnofficialBuildDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.common_unofficial_build)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.common_unofficial_build))
+        },
         text = {
             Text(
                 stringResource(R.string.app_root_packages_signature_doesnt_match_official, SignatureCheck.RELEASES_URL),
@@ -788,6 +843,7 @@ private fun BarSurface(content: @Composable () -> Unit) {
             color = if (glass) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant,
         )
         TlsStatusBanner()
+        RestartScheduledBanner()
     }
 }
 
@@ -810,7 +866,7 @@ private fun AppNavHost(
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onOpenPlayers = { navController.navigateTab(Routes.PLAYERS) },
-                    onOpenControl = { navController.navigateTab(Routes.CONSOLE) },
+                    onOpenControl = { navController.navigate(Routes.ALL_CONTROLS) },
                     onAddServer = { navController.navigate(Routes.serverEdit(null)) },
                     onNavigate = { route ->
                         val tab = route == Routes.DASHBOARD || route == Routes.PLAYERS ||
@@ -819,7 +875,28 @@ private fun AppNavHost(
                     },
                 )
             }
-            composable(Routes.PLAYERS) { PlayersScreen() }
+            composable(Routes.PLAYERS) {
+                PlayersScreen(onOpenHitbox = { playerId, userId ->
+                    navController.navigate(Routes.hitbox(playerId, userId))
+                })
+            }
+            composable(
+                Routes.HITBOX,
+                arguments = listOf(
+                    navArgument("playerId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("userId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                val playerId = entry.arguments?.getString("playerId").orEmpty().toIntOrNull()
+                val userId = android.net.Uri.decode(entry.arguments?.getString("userId").orEmpty()).ifBlank { null }
+                HitboxStatsScreen(initialPlayerId = playerId, initialUserId = userId)
+            }
             composable(Routes.CONSOLE) { ConsoleScreen() }
             composable(Routes.REMOTE) { RemoteScreen() }
             composable(Routes.EVENTS) {
@@ -870,6 +947,51 @@ private fun AppNavHost(
                 )
             }
             composable(Routes.ABOUT) { AboutScreen() }
+            composable(Routes.ALL_CONTROLS) {
+                AllControlsScreen(
+                    onNavigate = { route ->
+                        val tab = route == Routes.DASHBOARD || route == Routes.PLAYERS ||
+                            route == Routes.CONSOLE || route == Routes.MAPS || route == Routes.MORE
+                        if (tab) navController.navigateTab(route) else navController.navigate(route)
+                    },
+                    onOpenConsole = { navController.navigateTab(Routes.CONSOLE) },
+                )
+            }
+            composable(Routes.DANGER_ZONE) { entry ->
+                DangerZoneScreen(
+                    entryId = entry.id,
+                    onExit = { navController.popBackStack() },
+                    onNavigateTool = { route -> navController.navigate(route) },
+                    keepAuthOnDispose = {
+                        navController.currentDestination?.route in Routes.DANGER_SUB_ROUTES
+                    },
+                )
+            }
+            composable(Routes.DANGER_RECORDINGS) {
+                DangerRecordingsScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_PLUGINS) {
+                DangerPluginsScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_REPLAYS) {
+                DangerReplaysScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_FILES) {
+                DangerFilesScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.DANGER_TERMINAL) {
+                DangerTerminalScreen(
+                    onExit = { navController.popBackStack() },
+                )
+            }
         }
     }
 }

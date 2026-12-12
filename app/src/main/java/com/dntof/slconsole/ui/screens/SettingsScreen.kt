@@ -24,6 +24,8 @@ import com.dntof.slconsole.ServiceLocator
 import com.dntof.slconsole.analytics.ClarityDefaults
 import com.dntof.slconsole.analytics.UsageAnalytics
 import com.dntof.slconsole.security.AppLock
+import com.dntof.slconsole.security.ScreenshotBlock
+import com.dntof.slconsole.security.applyScreenshotBlock
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -66,6 +68,7 @@ fun SettingsScreen() {
     val glass by ServiceLocator.settingsStore.liquidGlassFlow.collectAsState(initial = LocalLiquidGlass.current)
     val analytics by ServiceLocator.settingsStore.usageAnalyticsFlow.collectAsState(initial = ClarityDefaults.ENABLED)
     val biometricLock by ServiceLocator.settingsStore.biometricLockFlow.collectAsState(initial = false)
+    val preventScreenshots by ServiceLocator.settingsStore.preventScreenshotsFlow.collectAsState(initial = ScreenshotBlock.DEFAULT)
     var lockHint by remember { mutableStateOf<String?>(null) }
     val autoUpdate by ServiceLocator.settingsStore.autoUpdateCheckFlow.collectAsState(initial = true)
     val lastCheck by ServiceLocator.settingsStore.lastUpdateCheckFlow.collectAsState(initial = 0L)
@@ -171,6 +174,19 @@ fun SettingsScreen() {
         }
         item {
             Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.headlineSmall)
+        }
+        item {
+            SectionCard(stringResource(R.string.settings_prevent_screenshots), subtitle = stringResource(R.string.settings_by_default)) {
+                LabeledSwitch(
+                    title = stringResource(R.string.settings_prevent_screenshots),
+                    subtitle = stringResource(R.string.settings_prevent_screenshots_summary),
+                    checked = preventScreenshots,
+                    onCheckedChange = { enabled ->
+                        context.applyScreenshotBlock(enabled)
+                        scope.launch { ServiceLocator.settingsStore.setPreventScreenshots(enabled) }
+                    },
+                )
+            }
         }
         item {
             SectionCard(stringResource(R.string.common_usage_statistics), subtitle = stringResource(R.string.settings_by_default)) {

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.data.model.PlayerDetailData
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.data.model.PlayerInfo
 import com.dntof.slconsole.data.model.ServerConfig
 import com.dntof.slconsole.data.remote.AppJson
@@ -99,7 +100,7 @@ private val ROLE_PRESETS = listOf(
 )
 
 @Composable
-fun PlayersScreen() {
+fun PlayersScreen(onOpenHitbox: (playerId: Int?, userId: String) -> Unit = { _, _ -> }) {
     val monitorState by MonitorEngine.state.collectAsState()
     val server = rememberActiveServer()
     val players = (monitorState as? MonitorEngine.MonitorState.Ready)?.data?.players ?: emptyList()
@@ -154,7 +155,15 @@ fun PlayersScreen() {
     }
 
     selected?.let { player ->
-        PlayerActionsSheet(player, server, onDismiss = { selected = null })
+        PlayerActionsSheet(
+            player,
+            server,
+            onDismiss = { selected = null },
+            onOpenHitbox = { playerId, userId ->
+                selected = null
+                onOpenHitbox(playerId, userId)
+            },
+        )
     }
 }
 
@@ -191,7 +200,12 @@ private fun PlayerRow(player: PlayerInfo, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerActionsSheet(player: PlayerInfo, server: ServerConfig?, onDismiss: () -> Unit) {
+private fun PlayerActionsSheet(
+    player: PlayerInfo,
+    server: ServerConfig?,
+    onDismiss: () -> Unit,
+    onOpenHitbox: (playerId: Int?, userId: String) -> Unit,
+) {
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHost.current
@@ -235,6 +249,7 @@ private fun PlayerActionsSheet(player: PlayerInfo, server: ServerConfig?, onDism
                 .union(WindowInsets(bottom = LocalImeLift.current.overlap))
         },
     ) {
+        SecureScreenshotEffect()
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Row(Modifier.clarityMask(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -263,6 +278,10 @@ private fun PlayerActionsSheet(player: PlayerInfo, server: ServerConfig?, onDism
                 InfoChip(player.role.ifBlank { stringResource(R.string.players_unknown_role) }, MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 InfoChip(player.team.ifBlank { stringResource(R.string.common_unknown) }, teamColor(player.team))
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { onOpenHitbox(detail?.playerId, player.steamId) }) {
+                Text(stringResource(R.string.hitbox_open_player))
             }
 
             if (server?.hasControl != true) {

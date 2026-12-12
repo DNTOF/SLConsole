@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.BuildConfig
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.data.update.ReleaseNotes
 import com.dntof.slconsole.data.update.UpdateInfo
 import java.util.Locale
@@ -38,7 +39,10 @@ fun UpdateDialog(
     val notes = remember(info.notes) { ReleaseNotes.toPlain(info.notes) }
     AlertDialog(
         onDismissRequest = onLater,
-        title = { Text(stringResource(R.string.update_dialog_new_version_available, info.versionName)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.update_dialog_new_version_available, info.versionName))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

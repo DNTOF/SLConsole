@@ -15,13 +15,13 @@ object BodyLimits {
     const val FILE_READ_MAX_BYTES = 512 * 1024
 
     fun limitFor(path: String): Int? = when (path.substringBefore('?')) {
-        "/get_sl_data" -> MONITOR_MAX_BYTES
+        "/get_sl_data", "/get_hitbox_stats" -> MONITOR_MAX_BYTES
         "/control/files/read" -> FILE_READ_MAX_BYTES
         else -> null
     }
 
     fun tooLargeMessage(path: String): String = when (path.substringBefore('?')) {
-        "/get_sl_data" -> appString(R.string.body_limits_monitoring_data_too_large_stopped)
+        "/get_sl_data", "/get_hitbox_stats" -> appString(R.string.body_limits_monitoring_data_too_large_stopped)
         "/control/files/read" -> appString(R.string.body_limits_file_response_too_large_stopped)
         else -> appString(R.string.body_limits_response_too_large_stopped_reading)
     }

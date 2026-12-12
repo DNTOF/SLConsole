@@ -13,6 +13,8 @@ import com.dntof.slconsole.util.appString
 object MapGenData {
 
     const val GRID_SCALE = 15
+    /** Unity `RoomUtils.PositionToCoords` 的 Y 轴刻度:每 100 米一层。 */
+    const val GRID_Y_SCALE = 100
     const val GLYPH_SIZE = 3
     const val BG_R = 100
     const val BG_G = 100
@@ -31,13 +33,16 @@ object MapGenData {
     val EZ_HARD_POSITION_OFFSET_Z = 0.0
     const val EZ_HARD_ROTATION_OFFSET = 270
 
-    /** 形状网格占用(格),1 格 = GRID_SCALE 世界单位。 */
+    /**
+     * 形状网格占用(格),1 格 = [GRID_SCALE] 米。
+     * 游戏里每种房间形状都只占一个 15m×15m 格子,包围盒、取景和标签都按这一格计算。
+     */
     val SHAPE_GRID_SIZE = mapOf(
         "Endroom" to (1 to 1),
-        "Straight" to (2 to 1),
-        "Curve" to (2 to 1),
-        "TShape" to (3 to 1),
-        "XShape" to (3 to 1),
+        "Straight" to (1 to 1),
+        "Curve" to (1 to 1),
+        "TShape" to (1 to 1),
+        "XShape" to (1 to 1),
     )
 
     /** glyph 颜色对(RGB,±TOLERANCE 匹配;不看 alpha)。 */

@@ -19,17 +19,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dntof.slconsole.data.local.ReleaseApkCheck
 import com.dntof.slconsole.data.local.SignatureCheck
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import androidx.compose.ui.res.stringResource
 import com.dntof.slconsole.R
 
 /** 点徽标或「非官方版本」时弹出：当前安装包证书指纹和官方指纹，方便用户自己核对。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SignatureSheet(report: SignatureCheck.Report, onDismiss: () -> Unit) {
+fun SignatureSheet(
+    report: SignatureCheck.Report,
+    online: ReleaseApkCheck.Status = ReleaseApkCheck.Status.Checking,
+    onDismiss: () -> Unit,
+) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val official = report.mismatch == 0
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        SecureScreenshotEffect()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -51,6 +58,7 @@ fun SignatureSheet(report: SignatureCheck.Report, onDismiss: () -> Unit) {
             Fingerprint(stringResource(R.string.signature_sheet_package_packagemanager), SignatureCheck.hex(report.packageManagerHash))
             Fingerprint(stringResource(R.string.signature_sheet_package_apk_signing_block), SignatureCheck.hex(report.apkBlockHash))
             Fingerprint(stringResource(R.string.signature_sheet_official_certificate), SignatureCheck.hex(report.official))
+            OnlineApkStatusBlock(online)
             Text(
                 stringResource(R.string.signature_sheet_sha_256_official_fingerprint_also),
                 style = MaterialTheme.typography.bodySmall,
@@ -58,6 +66,51 @@ fun SignatureSheet(report: SignatureCheck.Report, onDismiss: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+fun OnlineApkStatusLine(status: ReleaseApkCheck.Status) {
+    val mismatch = status is ReleaseApkCheck.Status.Mismatch
+    Text(
+        onlineStatusText(status),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (mismatch) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun OnlineApkStatusBlock(status: ReleaseApkCheck.Status) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(R.string.signature_online_heading),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        OnlineApkStatusLine(status)
+        when (status) {
+            is ReleaseApkCheck.Status.Match ->
+                Fingerprint(stringResource(R.string.signature_online_local_apk), groupedHex(status.sha256))
+            is ReleaseApkCheck.Status.Mismatch -> {
+                Fingerprint(stringResource(R.string.signature_online_local_apk), groupedHex(status.local))
+                Fingerprint(stringResource(R.string.signature_online_github_apk), groupedHex(status.remote))
+            }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun onlineStatusText(status: ReleaseApkCheck.Status): String = when (status) {
+    ReleaseApkCheck.Status.Checking -> stringResource(R.string.signature_online_checking)
+    is ReleaseApkCheck.Status.Match -> stringResource(R.string.signature_online_match)
+    is ReleaseApkCheck.Status.Mismatch -> stringResource(R.string.signature_online_mismatch)
+    ReleaseApkCheck.Status.NotFound -> stringResource(R.string.signature_online_not_found)
+    ReleaseApkCheck.Status.Skipped -> stringResource(R.string.signature_online_skipped)
+}
+
+private fun groupedHex(hex: String): String {
+    val clean = hex.filter { it != ':' }.uppercase()
+    if (clean.length != 64) return hex
+    return clean.chunked(2).joinToString(":")
 }
 
 @Composable

@@ -44,9 +44,13 @@ object Format {
         }.getOrDefault(iso.take(19))
     }
 
-    fun bytes(bytes: Long): String = when {
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024f)
-        else -> "%.1f MB".format(bytes / 1024f / 1024f)
+    fun bytes(bytes: Long): String {
+        val value = bytes.coerceAtLeast(0L)
+        return when {
+            value < 1024 -> "$value B"
+            value < 1024L * 1024 -> "%.1f KB".format(value / 1024.0)
+            value < 1024L * 1024 * 1024 -> "%.1f MB".format(value / 1024.0 / 1024.0)
+            else -> "%.1f GB".format(value / 1024.0 / 1024.0 / 1024.0)
+        }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.dntof.slconsole.data.remote.ServerRestartStore
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.data.remote.tls.CertFingerprint
 import com.dntof.slconsole.data.remote.tls.ServerSecurity
 import com.dntof.slconsole.data.remote.tls.TlsMessages
@@ -54,7 +57,10 @@ fun FingerprintText(fingerprint: String, modifier: Modifier = Modifier) {
 fun TofuDialog(fingerprint: String, onTrust: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tls_prompts_confirm_server_certificate)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.tls_prompts_confirm_server_certificate))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.tls_prompts_first_encrypted_connection_server_compare))
@@ -80,7 +86,10 @@ fun MismatchDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tls_prompts_certificate_fingerprint_changed)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.tls_prompts_certificate_fingerprint_changed))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.tls_prompts_pinned_fingerprint_differs_from_one))
@@ -137,6 +146,48 @@ fun TlsPromptHost(serverId: String?) {
             onTrust = { scope.launch { ServerSecurity.trust(serverId, prompt.presented) } },
             onDismiss = { TransportStatus.dismiss(serverId) },
         )
+    }
+}
+
+@Composable
+fun RestartScheduledBanner() {
+    val server = rememberActiveServer() ?: return
+    val notices by ServerRestartStore.notices.collectAsState()
+    val notice = notices[server.id] ?: return
+    val color = MaterialTheme.colorScheme.onErrorContainer
+    val reasonLabel = when (notice.data.reason) {
+        "plugin_install" -> stringResource(R.string.danger_plugins_restart_reason_plugin_install)
+        "manual" -> stringResource(R.string.danger_plugins_restart_reason_manual)
+        else -> notice.data.reason.ifBlank { stringResource(R.string.danger_plugins_restart_reason_manual) }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.RestartAlt, contentDescription = null, tint = color)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.danger_plugins_restart_banner_title, notice.data.inSeconds),
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+            Text(
+                stringResource(
+                    R.string.danger_plugins_restart_banner_detail,
+                    reasonLabel,
+                    notice.data.byKeyId.ifBlank { "root" },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = color,
+            )
+        }
+        TextButton(onClick = { ServerRestartStore.dismiss(server.id) }) {
+            Text(stringResource(R.string.common_close), color = color)
+        }
     }
 }
 

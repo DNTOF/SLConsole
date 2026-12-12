@@ -5,7 +5,9 @@ package com.dntof.slconsole.data.remote
 
 import com.dntof.slconsole.data.model.ControlBeta
 import com.dntof.slconsole.data.model.HostAddress
+import com.dntof.slconsole.data.model.LogStatusData
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.model.ServerRestartScheduledData
 import com.dntof.slconsole.data.model.SlEvent
 import com.dntof.slconsole.data.remote.tls.HelloTlsCheck
 import com.dntof.slconsole.data.remote.tls.TlsClients
@@ -52,11 +54,14 @@ import com.dntof.slconsole.util.statusRes
  * 协议(2.6.0):hello → 就绪;应用层 ping/pong 心跳(25s);
  * call{reqId,path,body} → result{reqId,ok,status,data|message};
  * subscribe_events → event 帧。断线自动重连,重连后自动重新订阅事件。
- * 2.6.1 起 hello 可以带 beta 数组(adapted_actions / file_chunks)。没有这个字段时按 2.6.0 处理。
+ * 2.6.4 起 hello.features 列出 adapted_actions / file_chunks / round_replay。没有 features 时才读旧的 hello.beta。
  * 连接先试 wss。证书不对就停;只有对端不讲 TLS 才退回 ws,并在界面上标明不加密。
  * hello 里的 tls / cert_fingerprint 只用来核对,不能据此降级。
  */
-class WsControlClient(private val config: ServerConfig) {
+class WsControlClient(
+    private val config: ServerConfig,
+    private val publishLogWarnings: Boolean = true,
+) {
 
     enum class ConnState { CONNECTING, READY, FAILED, CLOSED }
 
@@ -67,6 +72,9 @@ class WsControlClient(private val config: ServerConfig) {
             val status: Int = 0,
             /** 状态码来自 WS 握手,而不是某一次 call 的结果。 */
             val fromHandshake: Boolean = false,
+            val code: String? = null,
+            val tls: TransportFailure? = null,
+            val errorData: JsonObject? = null,
         ) : CallResult
     }
 
@@ -97,6 +105,7 @@ class WsControlClient(private val config: ServerConfig) {
     @Volatile private var started = false
     @Volatile private var wantEvents = false
     @Volatile private var readyOnce = false
+    @Volatile private var lastTlsFailure: TransportFailure? = null
 
     fun sameEndpoint(other: ServerConfig): Boolean {
         return config.host == other.host &&
@@ -122,6 +131,7 @@ class WsControlClient(private val config: ServerConfig) {
         }
         val secure = phase != Phase.PLAIN && phase != Phase.PROBE
         val generation = attemptGen.incrementAndGet()
+        lastTlsFailure = null
         _beta.value = ControlBeta.None
         _state.value = ConnState.CONNECTING
         _stateDetail.value = if (secure) {
@@ -161,7 +171,9 @@ class WsControlClient(private val config: ServerConfig) {
                 "hello" -> {
                     val verdict = HelloTlsCheck.check(secure, obj, config.certFingerprint)
                     if (!verdict.ok) {
-                        failTerminal(verdict.message ?: TlsMessages.helloTlsMismatch())
+                        val msg = verdict.message ?: TlsMessages.helloTlsMismatch()
+                        lastTlsFailure = TransportFailure.Certificate(msg)
+                        failTerminal(msg)
                         return
                     }
                     readyOnce = true
@@ -185,9 +197,21 @@ class WsControlClient(private val config: ServerConfig) {
                                 message = (obj["message"] as? JsonPrimitive)?.content,
                             )
                         } else {
+                            val dataObj = obj["data"] as? JsonObject
+                            val innerDataObj = dataObj?.get("data") as? JsonObject
+                            val errorObj = obj["error"] as? JsonObject
+                            val code = (dataObj?.get("code") as? JsonPrimitive)?.content
+                                ?: (innerDataObj?.get("code") as? JsonPrimitive)?.content
+                                ?: (obj["code"] as? JsonPrimitive)?.content
+                                ?: (errorObj?.get("code") as? JsonPrimitive)?.content
+                            val errorMessage = (obj["message"] as? JsonPrimitive)?.content
+                                ?: (dataObj?.get("message") as? JsonPrimitive)?.content
+                                ?: appString(R.string.ws_control_client_call_failed)
                             CallResult.Failure(
-                                message = (obj["message"] as? JsonPrimitive)?.content ?: appString(R.string.ws_control_client_call_failed),
+                                message = errorMessage,
                                 status = (obj["status"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0,
+                                code = code,
+                                errorData = innerDataObj ?: dataObj ?: errorObj,
                             )
                         }
                     )
@@ -196,10 +220,25 @@ class WsControlClient(private val config: ServerConfig) {
                 "events_unsubscribed" -> appendSystemEvent(R.string.ws_control_client_unsubscribed_from_live_events)
                 "event" -> {
                     val name = (obj["event"] as? JsonPrimitive)?.content ?: return
+                    val data = obj["data"] as? JsonObject ?: JsonObject(emptyMap())
+                    if (publishLogWarnings && name == EVENT_LOGS_SIZE_WARNING) {
+                        runCatching {
+                            AppJson.json.decodeFromJsonElement(LogStatusData.serializer(), data)
+                        }.getOrNull()?.let { status ->
+                            LogWarningStore.update(config.id, status)
+                        }
+                    }
+                    if (name == EVENT_SERVER_RESTART_SCHEDULED) {
+                        runCatching {
+                            AppJson.json.decodeFromJsonElement(ServerRestartScheduledData.serializer(), data)
+                        }.getOrNull()?.let { notice ->
+                            ServerRestartStore.publish(config.id, notice)
+                        }
+                    }
                     val event = SlEvent(
                         event = name,
                         utc = (obj["utc"] as? JsonPrimitive)?.content,
-                        data = obj["data"] as? JsonObject ?: JsonObject(emptyMap()),
+                        data = data,
                     )
                     _events.value = (listOf(event) + _events.value).take(MAX_EVENT_CACHE)
                 }
@@ -215,6 +254,7 @@ class WsControlClient(private val config: ServerConfig) {
             _handshakeStatus.value = response?.code ?: 0
             if (!secure && response?.code == 426) {
                 if (phase == Phase.FORCE_TLS) {
+                    lastTlsFailure = TransportFailure.TlsRequired()
                     failTerminal(TlsMessages.tlsRequired())
                     return
                 }
@@ -249,6 +289,7 @@ class WsControlClient(private val config: ServerConfig) {
                         connect()
                     }
                     is TlsHandshakePolicy.Decision.Stop -> {
+                        lastTlsFailure = decision.failure
                         publish(decision.failure)
                         failTerminal(decision.failure.message)
                     }
@@ -335,9 +376,9 @@ class WsControlClient(private val config: ServerConfig) {
 
     suspend fun awaitReady(timeoutMs: Long = 15_000): Boolean {
         if (_state.value == ConnState.READY) return true
+        if (phase == Phase.DEAD) return false
         return withTimeoutOrNull(timeoutMs) {
-            _state.first { it == ConnState.READY }
-            true
+            _state.first { it == ConnState.READY || phase == Phase.DEAD } == ConnState.READY
         } ?: false
     }
 
@@ -347,6 +388,7 @@ class WsControlClient(private val config: ServerConfig) {
                 appString(R.string.ws_control_client_ws_control_channel_not_ready, _stateDetail.value.resolve()),
                 status = _handshakeStatus.value,
                 fromHandshake = true,
+                tls = lastTlsFailure,
             )
         }
         val reqId = "m_${System.currentTimeMillis()}_${seq.incrementAndGet()}"
@@ -378,7 +420,8 @@ class WsControlClient(private val config: ServerConfig) {
     }
 
     private fun failAllPending(message: String) {
-        pending.values.forEach { it.complete(CallResult.Failure(message)) }
+        val tls = lastTlsFailure
+        pending.values.forEach { it.complete(CallResult.Failure(message, tls = tls)) }
         pending.clear()
     }
 
@@ -395,6 +438,8 @@ class WsControlClient(private val config: ServerConfig) {
     }
 
     companion object {
+        const val EVENT_LOGS_SIZE_WARNING = "logs.size_warning"
+        const val EVENT_SERVER_RESTART_SCHEDULED = "server.restart_scheduled"
         private const val HEARTBEAT_MS = 25_000L
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val MAX_EVENT_CACHE = 250
