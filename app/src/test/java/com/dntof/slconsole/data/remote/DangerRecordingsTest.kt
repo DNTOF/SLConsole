@@ -543,6 +543,53 @@ class DangerRecordingsTest {
         }
     }
 
+    @Test
+    fun playbackPlan_mixTracks_legacyZip_andSpeakersV2() {
+        val modern = RecordingSummary(
+            id = "voice_round_3_20261205_170000",
+            finalized = true,
+            layout = RecordingSummary.LAYOUT_PLAYER_TRACKS,
+            mixAvailable = true,
+            speakersAvailable = true,
+            tracks = listOf(com.dntof.slconsole.data.model.RecordingTrackInfo(trackId = "p7")),
+            files = com.dntof.slconsole.data.model.RecordingFilesMap(
+                zip = com.dntof.slconsole.data.model.RecordingFileRef("voice_round_3_20261205_170000.zip", 10),
+                speakers = com.dntof.slconsole.data.model.RecordingFileRef("voice_round_3_20261205_170000.speakers.json", 20),
+            ),
+        )
+        val mix = RecordingHelpers.playbackPlan(modern)
+        assertTrue(mix.previewMix)
+        assertTrue(mix.previewTracks)
+        assertTrue(mix.downloadMix)
+        assertTrue(mix.downloadTracks)
+        assertTrue(mix.downloadSpeakers)
+        assertTrue(mix.downloadZip)
+        assertFalse(mix.legacyZipOnly)
+
+        val legacy = modern.copy(
+            layout = RecordingSummary.LAYOUT_LEGACY_CHANNELS,
+            mixAvailable = false,
+            speakersAvailable = false,
+            tracks = emptyList(),
+            files = modern.files.copy(speakers = null),
+        )
+        val zipOnly = RecordingHelpers.playbackPlan(legacy)
+        assertTrue(zipOnly.legacyZipOnly)
+        assertTrue(zipOnly.downloadZip)
+        assertFalse(zipOnly.previewMix)
+        assertFalse(zipOnly.previewTracks)
+        assertFalse(zipOnly.downloadSpeakers)
+
+        val unfinished = modern.copy(finalized = false, mixAvailable = false, layout = null, files = com.dntof.slconsole.data.model.RecordingFilesMap())
+        val pending = RecordingHelpers.playbackPlan(unfinished)
+        assertFalse(pending.previewMix)
+        assertFalse(pending.downloadZip)
+        assertFalse(pending.legacyZipOnly)
+
+        assertTrue(RecordingHelpers.isSpeakersV2(RecordingTimelineData(version = 2, layout = RecordingSummary.LAYOUT_PLAYER_TRACKS)))
+        assertFalse(RecordingHelpers.isSpeakersV2(RecordingTimelineData(version = 1, layout = "legacy_channels")))
+    }
+
     private fun socketFactory(held: HeldCertificate): SSLSocketFactory =
         HandshakeCertificates.Builder().heldCertificate(held).build().sslSocketFactory()
 }

@@ -5,6 +5,7 @@ package com.dntof.slconsole.data.remote
 
 import com.dntof.slconsole.data.model.RecordingParticipant
 import com.dntof.slconsole.data.model.RecordingSegment
+import com.dntof.slconsole.data.model.RecordingSummary
 import com.dntof.slconsole.data.model.RecordingTimelineData
 import java.net.URLEncoder
 import kotlin.math.roundToLong
@@ -217,7 +218,43 @@ object RecordingHelpers {
         return lanes.values.toList()
     }
 
-    /** Formats milliseconds as `mm:ss` or `h:mm:ss`. */
+    /**
+     * What the recordings screen may preview or download for one list item.
+     * Live mix requires a finalized `player_tracks` round with `mix_available`.
+     * Legacy 2.6.3 archives (`legacy_channels` or `mix_available: false`) keep ZIP download only.
+     */
+    data class PlaybackPlan(
+        val previewMix: Boolean,
+        val previewTracks: Boolean,
+        val downloadMix: Boolean,
+        val downloadTracks: Boolean,
+        val downloadSpeakers: Boolean,
+        val downloadZip: Boolean,
+        val legacyZipOnly: Boolean,
+    )
+
+    fun playbackPlan(summary: RecordingSummary): PlaybackPlan {
+        val legacy = summary.isLegacyChannels
+        val playerTracks = summary.isPlayerTracks
+        val previewMix = summary.finalized && summary.mixAvailable && playerTracks && !legacy
+        val previewTracks = summary.finalized && playerTracks && !legacy && summary.tracks.isNotEmpty()
+        val downloadZip = summary.finalized && summary.files.zip != null
+        return PlaybackPlan(
+            previewMix = previewMix,
+            previewTracks = previewTracks,
+            downloadMix = previewMix,
+            downloadTracks = previewTracks,
+            downloadSpeakers = summary.finalized && summary.speakersAvailable && playerTracks && !legacy,
+            downloadZip = downloadZip,
+            legacyZipOnly = summary.finalized && !previewMix && downloadZip,
+        )
+    }
+
+    /** `speakers.json` v2 player-track timeline (section 2.3). */
+    fun isSpeakersV2(timeline: RecordingTimelineData): Boolean =
+        timeline.version >= 2 && timeline.layout == RecordingSummary.LAYOUT_PLAYER_TRACKS
+
+/** Formats milliseconds as `mm:ss` or `h:mm:ss`. */
     fun formatMillis(ms: Long): String {
         val totalSec = (ms.coerceAtLeast(0L) / 1000L).toInt()
         val h = totalSec / 3600

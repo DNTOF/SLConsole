@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dns
@@ -80,6 +81,7 @@ private val HUB_GROUPS = listOf(
             HubEntry(Routes.EVENTS, R.string.common_live_events, R.string.more_joins_leaves_deaths_round_events, Icons.Outlined.Bolt),
             HubEntry(Routes.VOICE, R.string.common_voice_monitor, R.string.more_listen_radio_chatter_see_whos, Icons.Outlined.GraphicEq),
             HubEntry(Routes.MAPS, R.string.common_map, R.string.more_seed_rebuild_locations_facility_control, Icons.Outlined.Map),
+            HubEntry(Routes.hitbox(), R.string.hitbox_title, R.string.hitbox_hub_subtitle, Icons.Outlined.Accessibility),
         ),
     ),
     HubGroup(

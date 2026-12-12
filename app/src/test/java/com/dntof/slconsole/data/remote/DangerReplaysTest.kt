@@ -47,8 +47,7 @@ class DangerReplaysTest {
                   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "frame_count": 4210,
                   "player_count": 12,
-                  "truncated": false,
-                  "beta": true
+                  "truncated": false
                 }
               ]
             }
@@ -58,7 +57,7 @@ class DangerReplaysTest {
         assertFalse(list.items[0].finalized)
         assertTrue(list.items[1].finalized)
         assertEquals(4210, list.items[1].frameCount)
-        assertTrue(list.items[1].beta)
+        assertTrue(list.items[1].finalized)
 
         val mapRaw = """
             {
@@ -347,5 +346,25 @@ class DangerReplaysTest {
             val err = DangerZoneError.from(status, code, "raw", null)
             assertEquals("Code $code", appString(stringId), err.userMessage())
         }
+    }
+
+    @Test
+    fun replayList_ignoresRemovedBetaField() {
+        val raw = """
+            {
+              "count": 1,
+              "items": [
+                {
+                  "id": "replay_round_3_20261205_170000",
+                  "finalized": true,
+                  "truncated": false,
+                  "beta": true
+                }
+              ]
+            }
+        """.trimIndent()
+        val list = AppJson.json.decodeFromString(ReplayListData.serializer(), raw)
+        assertTrue(list.items.single().finalized)
+        assertFalse(list.items.single().truncated)
     }
 }

@@ -10,8 +10,8 @@ import com.dntof.slconsole.data.model.ControlBeta
 import com.dntof.slconsole.data.repo.ControlRepository
 
 /**
- * 当前服务器控制通道 hello 里的内测能力。
- * 只有 WS 模式才会有 hello；HTTP 或还没连上时按未开启处理，界面保持 2.6.0 的样子。
+ * 当前服务器控制通道 hello.features 里的扩展能力。
+ * 只有 WS 模式才会有 hello；HTTP 或还没连上时按未开启处理。
  */
 @Composable
 fun rememberServerBeta(): ControlBeta {

@@ -7,7 +7,7 @@ import com.dntof.slconsole.data.repo.ControlRepository
 import com.dntof.slconsole.R
 import com.dntof.slconsole.util.appString
 
-/** 把 2.6.1 内测端点的失败翻译成界面上能看懂的句子。 */
+/** 把适配插件动作和 FileRoot 分块失败翻译成界面上能看懂的句子。 */
 object BetaHints {
     val ADAPTED_FORBIDDEN: String get() = appString(R.string.beta_hints_api_key_cant_call_adapted)
 

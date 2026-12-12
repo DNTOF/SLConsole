@@ -20,7 +20,6 @@ data class ReplaySummary(
     @SerialName("frame_count") val frameCount: Int = 0,
     @SerialName("player_count") val playerCount: Int = 0,
     val truncated: Boolean = false,
-    val beta: Boolean = true,
 )
 
 /** Response `data` of `POST /control/danger/replays/list` (section 4.5). */

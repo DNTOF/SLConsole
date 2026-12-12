@@ -398,6 +398,7 @@ private fun RecordingSummaryCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val playback = RecordingHelpers.playbackPlan(recording)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -443,10 +444,10 @@ private fun RecordingSummaryCard(
                 if (recording.finalized) {
                     InfoChip(
                         text = stringResource(
-                            if (recording.mixAvailable && !recording.isLegacyChannels) R.string.danger_recordings_mixable
+                            if (playback.previewMix) R.string.danger_recordings_mixable
                             else R.string.danger_recordings_not_mixable,
                         ),
-                        color = if (recording.mixAvailable && !recording.isLegacyChannels) {
+                        color = if (playback.previewMix) {
                             UiColors.Online
                         } else {
                             MaterialTheme.colorScheme.error
@@ -522,6 +523,12 @@ private fun RecordingSummaryCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else if (playback.legacyZipOnly) {
+                Text(
+                    stringResource(R.string.danger_recordings_mix_unavailable_zip_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -554,8 +561,9 @@ private fun RecordingDetailView(
     var selectedSegment by remember(recording.id) { mutableStateOf<RecordingSegment?>(null) }
 
     // Preview source state: null = mix, non-null = track_id
+    val playback = RecordingHelpers.playbackPlan(recording)
     val defaultTrackId = remember(recording.id) {
-        if (recording.mixAvailable && !recording.isLegacyChannels) null
+        if (playback.previewMix) null
         else recording.tracks.firstOrNull()?.trackId
     }
     var activeTrackId by remember(recording.id) { mutableStateOf(defaultTrackId) }
@@ -880,6 +888,12 @@ private fun RecordingDetailView(
                         message = stringResource(R.string.danger_recordings_legacy_detail_notice),
                         isError = false,
                     )
+                } else if (playback.legacyZipOnly) {
+                    Spacer(Modifier.height(8.dp))
+                    RecordingsBanner(
+                        message = stringResource(R.string.danger_recordings_mix_unavailable_zip_hint),
+                        isError = false,
+                    )
                 }
             }
         }
@@ -1049,10 +1063,9 @@ private fun PreviewPlayerCard(
     onStop: () -> Unit,
     onSeekMs: (Long) -> Unit,
 ) {
-    val canPreview = recording.finalized && (
-        (activeTrackId == null && recording.mixAvailable && !recording.isLegacyChannels) ||
-            (activeTrackId != null && tracks.any { it.trackId == activeTrackId })
-        )
+    val playback = RecordingHelpers.playbackPlan(recording)
+    val canPreview = (playback.previewMix && activeTrackId == null) ||
+        (playback.previewTracks && activeTrackId != null && tracks.any { it.trackId == activeTrackId })
     val durationMs = playerState.durationMs.takeIf { it > 0L } ?: hintDurationMs
     var dragging by remember { mutableStateOf(false) }
     var dragPosMs by remember { mutableFloatStateOf(0f) }
@@ -1062,8 +1075,11 @@ private fun PreviewPlayerCard(
         title = stringResource(R.string.danger_recordings_preview_title),
         subtitle = if (!recording.finalized) {
             stringResource(R.string.danger_recordings_preview_disabled_unfinished)
-        } else if (recording.isLegacyChannels) {
-            stringResource(R.string.danger_recordings_preview_disabled_legacy)
+        } else if (recording.isLegacyChannels || (!playback.previewMix && !playback.previewTracks)) {
+            stringResource(
+                if (recording.isLegacyChannels) R.string.danger_recordings_preview_disabled_legacy
+                else R.string.danger_recordings_mix_unavailable_zip_hint,
+            )
         } else {
             stringResource(R.string.danger_recordings_preview_subtitle)
         },
@@ -1083,7 +1099,7 @@ private fun PreviewPlayerCard(
         ) {
             FilterChip(
                 selected = activeTrackId == null,
-                enabled = recording.mixAvailable && !recording.isLegacyChannels,
+                enabled = playback.previewMix,
                 onClick = { onSelectSource(null) },
                 label = { Text(stringResource(R.string.danger_recordings_source_mix)) },
             )
@@ -1295,6 +1311,13 @@ private fun SpeakerTimelineCard(
         }
 
         val data = timeline ?: return@SectionCard
+        if (RecordingHelpers.isSpeakersV2(data)) {
+            InfoChip(
+                text = stringResource(R.string.danger_recordings_speakers_v2),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         if (data.unknownIds.isNotEmpty()) {
             RecordingsBanner(
                 message = stringResource(R.string.danger_recordings_unknown_ids, data.unknownIds.joinToString(", ")),
@@ -1763,6 +1786,7 @@ private fun RecordingDownloadsCard(
     onDownloadAppDir: (String) -> Unit,
     onCancelDownload: () -> Unit,
 ) {
+    val playback = RecordingHelpers.playbackPlan(recording)
     val busy = downloadProgress != null
     SectionCard(
         title = stringResource(R.string.danger_recordings_downloads_title),
@@ -1803,19 +1827,19 @@ private fun RecordingDownloadsCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DownloadActionRow(
                 label = stringResource(R.string.danger_recordings_download_mix),
-                enabled = recording.finalized && recording.mixAvailable && !recording.isLegacyChannels && !busy,
+                enabled = playback.downloadMix && !busy,
                 onSaf = { onDownloadSaf("mix") },
                 onAppDir = { onDownloadAppDir("mix") },
             )
             DownloadActionRow(
                 label = stringResource(R.string.danger_recordings_download_zip),
-                enabled = recording.finalized && recording.files.zip != null && !busy,
+                enabled = playback.downloadZip && !busy,
                 onSaf = { onDownloadSaf("zip") },
                 onAppDir = { onDownloadAppDir("zip") },
             )
             DownloadActionRow(
                 label = stringResource(R.string.danger_recordings_download_speakers),
-                enabled = recording.finalized && recording.speakersAvailable && !busy,
+                enabled = playback.downloadSpeakers && !busy,
                 onSaf = { onDownloadSaf("speakers") },
                 onAppDir = { onDownloadAppDir("speakers") },
             )

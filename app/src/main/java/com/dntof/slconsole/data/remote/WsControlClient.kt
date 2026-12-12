@@ -54,7 +54,7 @@ import com.dntof.slconsole.util.statusRes
  * 协议(2.6.0):hello → 就绪;应用层 ping/pong 心跳(25s);
  * call{reqId,path,body} → result{reqId,ok,status,data|message};
  * subscribe_events → event 帧。断线自动重连,重连后自动重新订阅事件。
- * 2.6.1 起 hello 可以带 beta 数组(adapted_actions / file_chunks)。没有这个字段时按 2.6.0 处理。
+ * 2.6.4 起 hello.features 列出 adapted_actions / file_chunks / round_replay。没有 features 时才读旧的 hello.beta。
  * 连接先试 wss。证书不对就停;只有对端不讲 TLS 才退回 ws,并在界面上标明不加密。
  * hello 里的 tls / cert_fingerprint 只用来核对,不能据此降级。
  */

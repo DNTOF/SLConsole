@@ -12,7 +12,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * GET /get_sl_data 响应(SLDataAPI 2.6.0 契约,字段名 snake_case)。
- * 2.6.1 预发布在打开 beta_adapted_plugin_actions 时,适配插件会多一个 actions 列表;没打开时这个字段不会出现。
+ * 2.6.4 起在打开 adapted_plugin_actions 时,适配插件会多一个 actions 列表;没打开时这个字段不会出现。
+ * hitbox_summary 从 2.6.4 Profundis 起出现,旧服务器没有这个字段。
  */
 @Serializable
 data class ServerData(
@@ -34,6 +35,8 @@ data class ServerData(
     val players: List<PlayerInfo> = emptyList(),
     @SerialName("dntof_plugins") val dntofPlugins: DntofPlugins = DntofPlugins(),
     @SerialName("adapted_plugins") val adaptedPlugins: List<AdaptedPlugin> = emptyList(),
+    /** Raw `hitbox_summary` so a missing or malformed value cannot fail the rest of the poll. */
+    @SerialName("hitbox_summary") val hitboxSummary: JsonElement? = null,
 )
 
 @Serializable
@@ -57,8 +60,8 @@ data class AdaptedPlugin(
     val capabilities: List<String> = emptyList(),
     val routes: List<String> = emptyList(),
     /**
-     * 2.6.1 内测写操作的路径名,例如 echo、bump。
-     * 服务器只在 beta_adapted_plugin_actions 打开时才带这个字段,旧版没有它。
+     * 适配插件写操作的路径名,例如 echo、bump。
+     * 服务器只在 adapted_plugin_actions 打开时才带这个字段,旧版没有它。
      */
     val actions: List<String> = emptyList(),
     /** 插件自己的 status 回调,形状不固定。 */

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.put
 import kotlin.coroutines.coroutineContext
 
 /**
- * Danger-zone Round Movement Replays [beta] repository (SLDataAPI 2.6.4 sections 4.5–4.7).
+ * Danger-zone Round Movement Replays repository (SLDataAPI 2.6.4 sections 4.5–4.7).
  */
 object DangerReplaysRepo {
 

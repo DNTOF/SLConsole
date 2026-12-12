@@ -9,7 +9,7 @@ import com.dntof.slconsole.data.model.ReplayRoomMeta
 
 /**
  * Pure frame delta merging, seed-keyframe handling, leave-event processing, and
- * indexed timeline playback for SLDataAPI 2.6.4 Round Movement Replays [beta] (section 4).
+ * indexed timeline playback for SLDataAPI 2.6.4 Round Movement Replays (section 4).
  */
 object ReplayEngine {
     private val REPLAY_ID_REGEX = Regex("^replay_round_[0-9]{1,9}_[0-9]{8}_[0-9]{6}$")

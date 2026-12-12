@@ -50,6 +50,72 @@ class HelloAndActionsTest {
     }
 
     @Test
+    fun helloFeatures_readsGaWireNames() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","version":"2.6.4","features":["adapted_actions","file_chunks","round_replay"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val features = ControlBeta.fromHello(hello)
+        assertTrue(features.adaptedActions)
+        assertTrue(features.fileChunks)
+        assertTrue(features.roundReplay)
+        assertEquals(
+            setOf("adapted_actions", "file_chunks", "round_replay"),
+            features.features,
+        )
+    }
+
+    @Test
+    fun helloFeatures_acceptsConfigKeyAliases() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","features":["adapted_plugin_actions","file_root_ws","round_replay"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val features = ControlBeta.fromHello(hello)
+        assertTrue(features.adaptedActions)
+        assertTrue(features.fileChunks)
+        assertTrue(features.roundReplay)
+    }
+
+    @Test
+    fun helloFeatures_presentEmpty_doesNotFallBackToBeta() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","features":[],"beta":["adapted_actions","file_chunks","round_replay"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals(ControlBeta.None, ControlBeta.fromHello(hello))
+    }
+
+    @Test
+    fun helloFeatures_preferredOverBeta() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","features":["round_replay"],"beta":["adapted_actions","file_chunks"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val features = ControlBeta.fromHello(hello)
+        assertFalse(features.adaptedActions)
+        assertFalse(features.fileChunks)
+        assertTrue(features.roundReplay)
+    }
+
+    @Test
+    fun helloBeta_stillReadWhenFeaturesMissing() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","version":"2.6.1","beta":["round_replay"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val features = ControlBeta.fromHello(hello)
+        assertTrue(features.roundReplay)
+        assertFalse(features.adaptedActions)
+    }
+
+    @Test
+    fun helloFeatures_objectForm() {
+        val hello = AppJson.json.parseToJsonElement(
+            """{"type":"hello","features":{"adapted_plugin_actions":true,"file_root_ws":false,"round_replay":true}}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val features = ControlBeta.fromHello(hello)
+        assertTrue(features.adaptedActions)
+        assertFalse(features.fileChunks)
+        assertTrue(features.roundReplay)
+    }
+
+    @Test
     fun helloBeta_ignoresUnknownNames() {
         val hello = AppJson.json.parseToJsonElement(
             """{"type":"hello","beta":["file_chunks","something_else"]}""",

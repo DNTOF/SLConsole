@@ -163,6 +163,7 @@ import com.dntof.slconsole.ui.screens.OnboardingScreen
 import com.dntof.slconsole.ui.screens.AppLockGate
 import com.dntof.slconsole.security.AppLock
 import com.dntof.slconsole.security.SecureScreenshotEffect
+import com.dntof.slconsole.ui.screens.HitboxStatsScreen
 import com.dntof.slconsole.ui.screens.PlayersScreen
 import com.dntof.slconsole.ui.screens.PluginsScreen
 import com.dntof.slconsole.ui.screens.RemoteScreen
@@ -333,6 +334,13 @@ fun Modifier.keepAboveIme(): Modifier {
 object Routes {
     const val DASHBOARD = "dashboard"
     const val PLAYERS = "players"
+    const val HITBOX = "hitbox?playerId={playerId}&userId={userId}"
+
+    fun hitbox(playerId: Int? = null, userId: String? = null): String {
+        val pid = playerId?.toString().orEmpty()
+        val uid = android.net.Uri.encode(userId.orEmpty())
+        return "hitbox?playerId=$pid&userId=$uid"
+    }
     const val CONSOLE = "console"
     const val REMOTE = "remote"
     const val EVENTS = "events"
@@ -366,7 +374,7 @@ object Routes {
     val DANGER_ROUTES = setOf(DANGER_ZONE) + DANGER_SUB_ROUTES
 
     val SUB_ROUTES = setOf(
-        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL, SERVER_EDIT,
+        BANS, LOGS, AUDIT, PLUGINS, ADAPTED, ADAPTED_DETAIL, REMOTE, EVENTS, VOICE, FILES, REPORTS, SERVERS, SETTINGS, ABOUT, HITBOX, DANGER_ZONE, DANGER_RECORDINGS, DANGER_PLUGINS, DANGER_REPLAYS, DANGER_FILES, DANGER_TERMINAL, SERVER_EDIT,
     )
 
     val SUB_TITLES = mapOf(
@@ -384,6 +392,7 @@ object Routes {
         SERVERS to R.string.common_servers,
         SETTINGS to R.string.common_settings,
         ABOUT to R.string.common_about,
+        HITBOX to R.string.hitbox_title,
         DANGER_ZONE to R.string.common_danger_zone,
         DANGER_RECORDINGS to R.string.danger_recordings_title,
         DANGER_PLUGINS to R.string.danger_plugins_title,
@@ -862,7 +871,28 @@ private fun AppNavHost(
                     },
                 )
             }
-            composable(Routes.PLAYERS) { PlayersScreen() }
+            composable(Routes.PLAYERS) {
+                PlayersScreen(onOpenHitbox = { playerId, userId ->
+                    navController.navigate(Routes.hitbox(playerId, userId))
+                })
+            }
+            composable(
+                Routes.HITBOX,
+                arguments = listOf(
+                    navArgument("playerId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("userId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                val playerId = entry.arguments?.getString("playerId").orEmpty().toIntOrNull()
+                val userId = android.net.Uri.decode(entry.arguments?.getString("userId").orEmpty()).ifBlank { null }
+                HitboxStatsScreen(initialPlayerId = playerId, initialUserId = userId)
+            }
             composable(Routes.CONSOLE) { ConsoleScreen() }
             composable(Routes.REMOTE) { RemoteScreen() }
             composable(Routes.EVENTS) {

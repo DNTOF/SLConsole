@@ -62,9 +62,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dntof.slconsole.data.model.HitboxSummaryCompact
+import com.dntof.slconsole.data.model.HitboxZones
 import com.dntof.slconsole.data.model.LogStatusData
 import com.dntof.slconsole.data.model.ServerData
 import com.dntof.slconsole.data.model.ServerConfig
+import com.dntof.slconsole.data.model.parseHitboxSummary
 import com.dntof.slconsole.data.remote.LogWarningFormat
 import com.dntof.slconsole.data.remote.LogWarningStore
 import com.dntof.slconsole.data.repo.ControlRepository
@@ -225,6 +228,7 @@ private fun DashboardContent(
 ) {
     val server = rememberActiveServer()
     val data = state.data
+    val hitbox = parseHitboxSummary(data.hitboxSummary)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -245,6 +249,9 @@ private fun DashboardContent(
     ) {
         item { StatusCard(state, data, server, now) }
         item { StatGrid(data, state, now) }
+        if (hitbox != null) {
+            item { HitboxSummaryCard(hitbox) { onNavigate(Routes.hitbox()) } }
+        }
         item { ShortcutGrid(onNavigate) }
         item {
             SectionCard(stringResource(R.string.dashboard_teams), subtitle = pluralStringResource(R.plurals.dashboard_players_total, data.playersCount.toInt(), data.playersCount)) {
@@ -496,6 +503,44 @@ private fun StatGrid(
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HitboxSummaryCard(summary: HitboxSummaryCompact, onOpen: () -> Unit) {
+    SectionCard(
+        title = stringResource(R.string.hitbox_dashboard_title),
+        subtitle = when {
+            !summary.enabled -> stringResource(R.string.hitbox_dashboard_disabled)
+            summary.totalHits <= 0 -> stringResource(R.string.hitbox_dashboard_empty)
+            else -> stringResource(
+                R.string.hitbox_dashboard_summary,
+                summary.totalHits,
+                stringResource(R.string.hitbox_percent, "%.1f".format(summary.headshotRate)),
+            )
+        },
+        actions = {
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.hitbox_open)) }
+        },
+    ) {
+        if (summary.enabled && summary.totalHits > 0) {
+            listOf(
+                HitboxZones.HEAD to R.string.hitbox_zone_head,
+                HitboxZones.BODY to R.string.hitbox_coarse_body,
+                HitboxZones.LIMB to R.string.hitbox_coarse_limb,
+            ).forEach { (key, label) ->
+                val stat = HitboxZones.coarse(summary.coarse, key)
+                Text(
+                    stringResource(
+                        R.string.hitbox_dashboard_zone,
+                        stringResource(label),
+                        stat.hits,
+                        stringResource(R.string.hitbox_percent, "%.1f".format(stat.hitPercent)),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

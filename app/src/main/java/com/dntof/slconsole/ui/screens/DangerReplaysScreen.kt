@@ -303,10 +303,6 @@ private fun ReplaysListView(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         InfoChip(
-                            text = stringResource(R.string.danger_replays_beta_badge),
-                            color = UiColors.Pending,
-                        )
-                        InfoChip(
                             text = stringResource(
                                 if (list.recordingEnabled) R.string.danger_replays_capture_on
                                 else R.string.danger_replays_capture_off,
@@ -596,11 +592,7 @@ private fun ReplayPlayerView(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    InfoChip(
-                        text = stringResource(R.string.danger_replays_beta_badge),
-                        color = UiColors.Pending,
-                    )
-                }
+                    }
 
                 if (!summary.finalized) {
                     Spacer(Modifier.height(8.dp))
