@@ -1279,4 +1279,12 @@
     <string name="all_controls_console_subtitle">Raw server console, separate from these controls</string>
     <string name="all_controls_group_open">Open a control screen</string>
     <string name="all_controls_group_operate">Run on this server</string>
+    <string name="signature_online_heading">Published APK</string>
+    <string name="signature_online_checking">Checking the GitHub release…</string>
+    <string name="signature_online_match">Installed APK matches the GitHub release checksum.</string>
+    <string name="signature_online_mismatch">Installed APK does not match the GitHub release checksum.</string>
+    <string name="signature_online_skipped">Unable to reach GitHub; online check skipped</string>
+    <string name="signature_online_not_found">No published checksum found on GitHub for this version</string>
+    <string name="signature_online_local_apk">Installed APK file</string>
+    <string name="signature_online_github_apk">GitHub release APK</string>
 </resources>

@@ -1267,4 +1267,12 @@
     <string name="all_controls_console_subtitle">原始服务器控制台，和这些控制分开</string>
     <string name="all_controls_group_open">打开控制页面</string>
     <string name="all_controls_group_operate">在这台服务器上执行</string>
+    <string name="signature_online_heading">发布包校验</string>
+    <string name="signature_online_checking">正在对照 GitHub 发布页…</string>
+    <string name="signature_online_match">安装包与 GitHub 发布的 APK 校验值一致。</string>
+    <string name="signature_online_mismatch">安装包与 GitHub 发布的 APK 校验值不一致。</string>
+    <string name="signature_online_skipped">无法连接 GitHub，在线校验已跳过</string>
+    <string name="signature_online_not_found">当前版本未在 GitHub 发布页找到校验值</string>
+    <string name="signature_online_local_apk">当前安装包文件</string>
+    <string name="signature_online_github_apk">GitHub 发布的 APK</string>
 </resources>
