@@ -302,9 +302,11 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
                         val pz0 = player.z ?: return@forEach
                         val py0 = player.y ?: 0.0
                         if (py0 > 200) return@forEach
-                        val room = closestRoomTo(px0, py0, pz0, filteredRooms)
-                        if (zoneFiltered && room == null) return@forEach
-                        val (rx0, rz0) = if (room?.zone == "LightContainment") {
+                        // 用完整布局归区,避免筛选后的邻居把玩家吸到错误楼层,从而用错轻收容区平移或镜像。
+                        val room = closestRoomTo(px0, py0, pz0, layout.rooms, player.zone)
+                        if (room == null) return@forEach
+                        if (zoneFiltered && room.zone != zoneFilter) return@forEach
+                        val (rx0, rz0) = if (room.zone == "LightContainment") {
                             (px0 + layout.lightShiftDx) to (pz0 + layout.lightShiftDz)
                         } else {
                             -px0 to -pz0
@@ -356,7 +358,13 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
                 )
             } else {
                 withPos.forEach { player ->
-                    val room = closestRoomTo(player.x ?: 0.0, player.y ?: 0.0, player.z ?: 0.0, layout.rooms)
+                    val room = closestRoomTo(
+                        player.x ?: 0.0,
+                        player.y ?: 0.0,
+                        player.z ?: 0.0,
+                        layout.rooms,
+                        player.zone,
+                    )
                     val posText = "(${player.x?.toInt()}, ${player.y?.toInt()}, ${player.z?.toInt()})"
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -369,7 +377,13 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
                             maxLines = 1,
                         )
                         Text(
-                            room?.label ?: if ((player.y ?: 0.0) > 200) stringResource(R.string.map_surface) else stringResource(R.string.map_pocket_dimension),
+                            room?.label ?: stringResource(
+                                if (rosterShowsSurface(player.y ?: 0.0, player.zone)) {
+                                    R.string.map_surface
+                                } else {
+                                    R.string.map_pocket_dimension
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -385,9 +399,63 @@ private fun MapCanvasPanel(seed: Int, players: List<PlayerInfo>) {
     }
 }
 
-private fun closestRoomTo(px: Double, py: Double, pz: Double, rooms: List<MapRoomUi>): MapRoomUi? {
-    if (py > 200 || rooms.isEmpty()) return null
-    return rooms.minByOrNull { hypot(it.worldX - px, it.worldZ - pz) + abs(it.worldY - py) }
+/**
+ * 玩家所在房间。
+ * 服务器给了区域就先限定在该区域;否则用 15 米格子和 100 米楼层桶
+ * (`round(x/15)`, `round(y/100)`, `round(z/15)`)对齐。
+ * 没有格子能对上时,才退回最近的房间中心。
+ * 地表(y > 200 或楼层桶 ≥ 3)和口袋(楼层桶 ≤ -3)不进设施平面。
+ */
+internal fun closestRoomTo(
+    px: Double,
+    py: Double,
+    pz: Double,
+    rooms: List<MapRoomUi>,
+    zone: String? = null,
+): MapRoomUi? {
+    if (rooms.isEmpty()) return null
+    if (zone != null && isOffFacilityZone(zone)) return null
+    val provided = zone?.trim()?.takeIf { it.isNotEmpty() }?.let(ReplayMapLayout::canonicalZone)
+    val yBucket = MapGenerator.worldYBucket(py)
+    if (provided == null && (py > 200.0 || yBucket >= 3 || yBucket <= -3)) return null
+
+    val pool = if (provided != null) rooms.filter { it.zone == provided } else rooms
+    if (pool.isEmpty()) return null
+    matchFacilityCell(px, py, pz, pool, requireYBucket = provided == null)?.let { return it }
+    return pool.minByOrNull { hypot(it.worldX - px, it.worldZ - pz) + abs(it.worldY - py) }
+}
+
+/** 没有对上设施房间时,名单上显示地表还是口袋。服务器区域优先于高度。 */
+private fun rosterShowsSurface(y: Double, zone: String?): Boolean {
+    val key = zone?.trim()?.lowercase()?.replace("_", "")?.replace(" ", "").orEmpty()
+    if (key == "pocket" || key == "pocketdimension") return false
+    if (key == "surface" || key == "outside") return true
+    return y > 200.0
+}
+
+/** 地表、室外、口袋维度不画在设施平面上。 */
+private fun isOffFacilityZone(raw: String): Boolean {
+    val key = raw.trim().lowercase().replace("_", "").replace(" ", "")
+    return key == "surface" || key == "outside" || key == "pocket" || key == "pocketdimension"
+}
+
+/**
+ * 与房间落在同一格的候选。未指定区域时还要楼层桶一致,避免轻收容区和重收容区在同一 XZ 上串层。
+ */
+private fun matchFacilityCell(
+    px: Double,
+    py: Double,
+    pz: Double,
+    rooms: List<MapRoomUi>,
+    requireYBucket: Boolean,
+): MapRoomUi? {
+    val (cx, cz) = MapGenerator.worldGridSlot(px, pz)
+    val bucket = MapGenerator.worldYBucket(py)
+    val hits = rooms.filter { room ->
+        val (rx, rz) = MapGenerator.worldGridSlot(room.worldX, room.worldZ)
+        rx == cx && rz == cz && (!requireYBucket || MapGenerator.worldYBucket(room.worldY) == bucket)
+    }
+    return hits.minByOrNull { hypot(it.worldX - px, it.worldZ - pz) + abs(it.worldY - py) }
 }
 
 @Composable

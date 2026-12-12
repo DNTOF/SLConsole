@@ -45,6 +45,8 @@ data class PlayerInfo(
     val x: Double? = null,
     val y: Double? = null,
     val z: Double? = null,
+    /** 服务器若下发区域(LCZ / HeavyContainment 等)则优先用于地图归区;没有时为 null。 */
+    val zone: String? = null,
 )
 
 @Serializable

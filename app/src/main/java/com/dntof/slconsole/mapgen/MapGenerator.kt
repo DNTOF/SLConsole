@@ -320,9 +320,19 @@ object MapGenerator {
         }
     }
 
+    /**
+     * Unity `RoomUtils.PositionToCoords` 的 XZ: `round(x / 15)`, `round(z / 15)`。
+     * GridScale 为 (15, 100, 15)。
+     */
+    internal fun worldGridSlot(x: Double, z: Double): Pair<Int, Int> =
+        Math.round(x / MapGenData.GRID_SCALE).toInt() to Math.round(z / MapGenData.GRID_SCALE).toInt()
+
+    /** 楼层桶:LCZ ≈ +100 → 1,HCZ/EZ ≈ -100 → -1,地表 ≈ +300 → 3,口袋 ≈ -300 → -3。 */
+    internal fun worldYBucket(y: Double): Int =
+        Math.round(y / MapGenData.GRID_Y_SCALE).toInt()
+
     /** 槽位键:世界坐标归约到网格(HCZ/EZ 偏移后取整对齐)。 */
-    internal fun slotKey(room: SpawnedRoom): Pair<Int, Int> =
-        Math.round(room.worldX / 15.0).toInt() to Math.round(room.worldZ / 15.0).toInt()
+    internal fun slotKey(room: SpawnedRoom): Pair<Int, Int> = worldGridSlot(room.worldX, room.worldZ)
 
     /**
      * 连接臂推导:LCZ 一组,HCZ+EZ 合并一组(同层,偏移后对齐)。
