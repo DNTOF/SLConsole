@@ -264,9 +264,7 @@ private fun HitboxStatsContent(
                 HitboxBodyDiagram(
                     fine = block.fine,
                     selectedKey = selectedZone,
-                    baseColor = scheme.surfaceContainerHighest,
-                    hotColor = scheme.error,
-                    strokeColor = scheme.onSurface,
+                    recent = snapshot.recent,
                     onSelect = onSelectZone,
                 )
                 Spacer(Modifier.height(10.dp))

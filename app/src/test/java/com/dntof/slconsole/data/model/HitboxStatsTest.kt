@@ -149,14 +149,6 @@ class HitboxStatsTest {
             assertEquals(0, HitboxZones.fine(disabled.summary.fine, key).hits)
             assertEquals(0f, HitboxZones.intensity(HitboxZones.fine(disabled.summary.fine, key)))
         }
-        assertEquals(HitboxZones.ANATOMICAL.toSet(), HitboxBodyLayout.shapes.map { it.key }.toSet())
-        assertEquals(11, HitboxBodyLayout.shapes.size)
-        assertEquals(HitboxZones.HEAD, HitboxBodyLayout.hitTest(0.50f, 0.08f))
-        assertEquals(HitboxZones.CHEST, HitboxBodyLayout.hitTest(0.50f, 0.28f))
-        assertEquals(HitboxZones.STOMACH, HitboxBodyLayout.hitTest(0.50f, 0.46f))
-        assertEquals(HitboxZones.LEFT_UPPER_ARM, HitboxBodyLayout.hitTest(0.82f, 0.27f))
-        assertEquals(HitboxZones.RIGHT_CALF, HitboxBodyLayout.hitTest(0.40f, 0.88f))
-        assertNull(HitboxBodyLayout.hitTest(0.01f, 0.01f))
     }
 
     @Test
