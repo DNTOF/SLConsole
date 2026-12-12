@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.data.remote.ServerRestartStore
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.data.remote.tls.CertFingerprint
 import com.dntof.slconsole.data.remote.tls.ServerSecurity
 import com.dntof.slconsole.data.remote.tls.TlsMessages
@@ -56,7 +57,10 @@ fun FingerprintText(fingerprint: String, modifier: Modifier = Modifier) {
 fun TofuDialog(fingerprint: String, onTrust: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tls_prompts_confirm_server_certificate)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.tls_prompts_confirm_server_certificate))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.tls_prompts_first_encrypted_connection_server_compare))
@@ -82,7 +86,10 @@ fun MismatchDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tls_prompts_certificate_fingerprint_changed)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.tls_prompts_certificate_fingerprint_changed))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.tls_prompts_pinned_fingerprint_differs_from_one))

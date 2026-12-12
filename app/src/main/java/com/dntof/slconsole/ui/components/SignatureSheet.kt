@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.data.local.SignatureCheck
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import androidx.compose.ui.res.stringResource
 import com.dntof.slconsole.R
 
@@ -30,6 +31,7 @@ fun SignatureSheet(report: SignatureCheck.Report, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val official = report.mismatch == 0
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        SecureScreenshotEffect()
         Column(
             Modifier
                 .fillMaxWidth()

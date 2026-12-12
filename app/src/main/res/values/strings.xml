@@ -783,6 +783,8 @@
     <string name="settings_unignore">Unignore</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_by_default">On by default</string>
+    <string name="settings_prevent_screenshots">Block screenshots</string>
+    <string name="settings_prevent_screenshots_summary">Blocks screenshots, screen recording, and the recent-apps preview. Turn off to allow them on this device. Applies immediately.</string>
     <string name="settings_help_improve_anonymous_usage_statistics">Help improve (anonymous usage statistics)</string>
     <string name="settings_uses_microsoft_clarity_record_how">Uses Microsoft Clarity to record how the interface is used, to improve the app. Clarity still collects metadata such as device model, OS version, IP address, and tap coordinates. Strict masking is enabled in Clarity, so on-screen text and input (including server addresses, keys, input fields, console content, and player info) is masked. Turning it off stops collection immediately and it won\'t resume next time. On first launch, if you skip onboarding before reaching the usage statistics step, this stays off.</string>
     <string name="settings_when_need_unlock_fingerprint_face">When on, you need to unlock with fingerprint, face, or screen lock when starting the app or returning after more than 30 seconds.</string>

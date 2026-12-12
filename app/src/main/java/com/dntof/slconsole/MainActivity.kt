@@ -13,11 +13,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.dntof.slconsole.data.local.GlassGuard
 import com.dntof.slconsole.security.AppLock
+import com.dntof.slconsole.security.ScreenshotBlock
+import com.dntof.slconsole.security.applyScreenshotBlock
 import com.dntof.slconsole.ui.AppRoot
 import com.dntof.slconsole.ui.theme.SLConsoleTheme
 import com.dntof.slconsole.ui.visibleKeyboardOverlapPx
+import kotlinx.coroutines.launch
 
 /**
  * BiometricPrompt 需要 FragmentActivity;AppCompatActivity 继承自它,另外负责在 API 33 以下套用应用内语言。
@@ -26,8 +30,13 @@ import com.dntof.slconsole.ui.visibleKeyboardOverlapPx
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 最近任务缩略图和截图默认不收录界面，避免令牌和服务器内容被系统截进去。
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // 先按默认开启挡住，DataStore 读回来之前界面不会空窗。关掉后下面的收集会清掉旗标。
+        window.applyScreenshotBlock(ScreenshotBlock.DEFAULT)
+        lifecycleScope.launch {
+            ServiceLocator.settingsStore.preventScreenshotsFlow.collect { enabled ->
+                window.applyScreenshotBlock(enabled)
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),

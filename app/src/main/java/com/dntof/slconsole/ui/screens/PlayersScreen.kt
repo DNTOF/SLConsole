@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.dntof.slconsole.data.model.PlayerDetailData
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.data.model.PlayerInfo
 import com.dntof.slconsole.data.model.ServerConfig
 import com.dntof.slconsole.data.remote.AppJson
@@ -235,6 +236,7 @@ private fun PlayerActionsSheet(player: PlayerInfo, server: ServerConfig?, onDism
                 .union(WindowInsets(bottom = LocalImeLift.current.overlap))
         },
     ) {
+        SecureScreenshotEffect()
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Row(Modifier.clarityMask(), verticalAlignment = Alignment.CenterVertically) {
                 Box(

@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dntof.slconsole.analytics.ClarityDefaults
+import com.dntof.slconsole.security.PreventScreenshotsPreference
+import com.dntof.slconsole.security.ScreenshotBlock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,6 +24,7 @@ class SettingsStore(private val context: Context) {
     private val usageAnalyticsKey = booleanPreferencesKey("usage_analytics")
     private val onboardingCompletedKey = booleanPreferencesKey("onboarding_completed")
     private val biometricLockKey = booleanPreferencesKey("biometric_lock")
+    private val preventScreenshotsKey = booleanPreferencesKey(ScreenshotBlock.KEY)
     private val autoUpdateCheckKey = booleanPreferencesKey("auto_update_check")
     private val lastUpdateCheckKey = longPreferencesKey("last_update_check")
     private val ignoredUpdateVersionKey = stringPreferencesKey("ignored_update_version")
@@ -59,6 +62,21 @@ class SettingsStore(private val context: Context) {
     suspend fun setBiometricLock(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[biometricLockKey] = enabled
+        }
+    }
+
+    /**
+     * 禁止截图和录屏。没写过这个键时是开启，避免升级后原来的 FLAG_SECURE 被关掉。
+     */
+    val preventScreenshotsFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        PreventScreenshotsPreference(prefs[preventScreenshotsKey]).enabled()
+    }
+
+    suspend fun setPreventScreenshots(enabled: Boolean) {
+        val preference = PreventScreenshotsPreference()
+        preference.setEnabled(enabled)
+        context.settingsDataStore.edit { prefs ->
+            prefs[preventScreenshotsKey] = preference.enabled()
         }
     }
 

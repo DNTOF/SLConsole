@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import com.microsoft.clarity.modifiers.clarityMask
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.ui.LocalImeLift
 import com.dntof.slconsole.ui.keepAboveIme
 import com.dntof.slconsole.ui.rememberImeLift
@@ -286,7 +287,10 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, modifier = Modifier.clarityMask()) },
+        title = {
+            SecureScreenshotEffect()
+            Text(title, modifier = Modifier.clarityMask())
+        },
         text = { text?.let { Text(it, modifier = Modifier.clarityMask()) } },
         confirmButton = {
             TextButton(onClick = { onConfirm(); onDismiss() }) {
@@ -324,6 +328,7 @@ fun ImeDialogFrame(
             decorFitsSystemWindows = false,
         ),
     ) {
+        SecureScreenshotEffect()
         CompositionLocalProvider(LocalImeLift provides lift) {
             BoxWithConstraints(
                 Modifier

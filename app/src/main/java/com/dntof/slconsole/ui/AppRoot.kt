@@ -162,6 +162,7 @@ import com.dntof.slconsole.ui.screens.MoreScreen
 import com.dntof.slconsole.ui.screens.OnboardingScreen
 import com.dntof.slconsole.ui.screens.AppLockGate
 import com.dntof.slconsole.security.AppLock
+import com.dntof.slconsole.security.SecureScreenshotEffect
 import com.dntof.slconsole.ui.screens.PlayersScreen
 import com.dntof.slconsole.ui.screens.PluginsScreen
 import com.dntof.slconsole.ui.screens.RemoteScreen
@@ -612,7 +613,10 @@ fun AppRoot(startupNotice: String? = null) {
 private fun UnofficialBuildDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.common_unofficial_build)) },
+        title = {
+            SecureScreenshotEffect()
+            Text(stringResource(R.string.common_unofficial_build))
+        },
         text = {
             Text(
                 stringResource(R.string.app_root_packages_signature_doesnt_match_official, SignatureCheck.RELEASES_URL),

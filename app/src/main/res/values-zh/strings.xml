@@ -774,6 +774,8 @@
     <string name="settings_unignore">取消忽略</string>
     <string name="settings_privacy">隐私</string>
     <string name="settings_by_default">默认开启</string>
+    <string name="settings_prevent_screenshots">禁止截图</string>
+    <string name="settings_prevent_screenshots_summary">阻止截图、录屏和最近任务预览收录界面。关闭后这台设备可以截图，马上生效。</string>
     <string name="settings_help_improve_anonymous_usage_statistics">帮助改进（匿名使用统计）</string>
     <string name="settings_uses_microsoft_clarity_record_how">用 Microsoft Clarity 记录界面怎么被使用，用来改进应用。Clarity 仍会采集设备型号、系统版本、IP 地址和点击坐标这类元数据。项目已在 Clarity 启用严格遮罩，界面上的文字和输入内容（包括服务器地址、密钥、输入框、控制台内容和玩家信息）都会被遮住。关闭后立即停止，下次打开也不再收集。第一次打开时，如果在新手引导里还没走到使用统计这一步就跳过，这项会保持关闭。</string>
     <string name="settings_when_need_unlock_fingerprint_face">打开后，启动应用或离开超过 30 秒再回来时，要先用指纹、面容或锁屏密码解锁。</string>
